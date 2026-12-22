@@ -1,1 +1,1 @@
-# opengolu
+# Sathi AI
