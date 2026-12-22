@@ -151,11 +151,17 @@ export async function processAssistantTools(
     const val = valMatch?.[1]?.trim();
     if (!val) continue;
 
-    if (HIGH_RISK_TOOLS.has(tool) && !sessionApprovedTools?.has(tool)) {
+    if (
+      HIGH_RISK_TOOLS.has(tool) &&
+      (tool === 'run_shell' || !sessionApprovedTools?.has(tool))
+    ) {
       pendingApprovals.push({
         tool,
         attrs,
-        summary: `${tool} (${attrs.slice(0, 80)})`,
+        summary:
+          tool === 'run_shell'
+            ? `Run shell command: ${val}`
+            : `${tool} (${attrs.slice(0, 80)})`,
       });
       continue;
     }
@@ -167,7 +173,7 @@ export async function processAssistantTools(
       }
       newMemories.push(val);
       usedLabels.push(`Saved memory: "${val}"`);
-      fetch('/api/memories', {
+      apiFetch('/api/memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: val }),

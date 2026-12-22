@@ -63,6 +63,36 @@ def capture_screen_png() -> dict[str, Any]:
     return {"ok": True, "path": str(out_path), "bytes": out_path.stat().st_size}
 
 
+def _send_unicode_text(text: str) -> None:
+    """Type Unicode characters using Win32 SendInput."""
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", ctypes.c_uint16),
+            ("wScan", ctypes.c_uint16),
+            ("dwFlags", ctypes.c_uint32),
+            ("time", ctypes.c_uint32),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [
+            ("type", ctypes.c_uint32),
+            ("ki", KEYBDINPUT),
+            ("pad", ctypes.c_uint8 * 8),
+        ]
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    KEYEVENTF_UNICODE = 0x0004
+    KEYEVENTF_KEYUP = 0x0002
+
+    for ch in text:
+        code = ord(ch)
+        down = INPUT(type=1, ki=KEYBDINPUT(0, code, KEYEVENTF_UNICODE, 0, 0))
+        up = INPUT(type=1, ki=KEYBDINPUT(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, 0))
+        arr = (INPUT * 2)(down, up)
+        user32.SendInput(2, ctypes.byref(arr), ctypes.sizeof(INPUT))
+
+
 def perform_gui_action(
     action: str,
     x: int = 0,
@@ -73,6 +103,8 @@ def perform_gui_action(
     act = action.strip().lower()
     if act not in {"click", "move", "type", "scroll"}:
         return {"ok": False, "error": f"Unsupported GUI action: {action}"}
+    if act == "type" and not text:
+        return {"ok": False, "error": "Missing text for GUI type action"}
 
     if dry_run:
         return {
@@ -96,7 +128,9 @@ def perform_gui_action(
         if act == "click":
             user32.mouse_event(0x0002, 0, 0, 0, 0)  # LEFTDOWN
             user32.mouse_event(0x0004, 0, 0, 0, 0)  # LEFTUP
+    elif act == "type":
+        _send_unicode_text(text)
     elif act == "scroll":
         user32.mouse_event(0x0800, 0, 0, int(y or -120), 0)  # WHEEL
 
-    return {"ok": True, "mode": "executed", "action": act, "x": x, "y": y}
+    return {"ok": True, "mode": "executed", "action": act, "x": x, "y": y, "typed": len(text) if act == "type" else 0}

@@ -83,3 +83,17 @@ def test_raw_approved_boolean_rejected_and_ssrf_blocked():
     # SSRF baseUrl validation
     with pytest.raises(ValueError):
         build_provider_request({"provider": "openai", "baseUrl": "http://169.254.169.254/latest"}, [])
+
+
+def test_shell_blocks_powershell_remove_item_and_gui_type_requires_text():
+    from backend.automation_engine import run_approved_shell
+    from backend.screen_agent import perform_gui_action
+
+    blocked = run_approved_shell("Remove-Item -Recurse -Force ./workspace")
+    assert blocked["ok"] is False
+    assert "destructive" in blocked["error"].lower()
+
+    empty_type = perform_gui_action("type", text="", dry_run=False)
+    assert empty_type["ok"] is False
+    dry_type = perform_gui_action("type", text="Namaste", dry_run=True)
+    assert dry_type["ok"] is True and dry_type["text"] == "Namaste"

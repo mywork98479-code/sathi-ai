@@ -651,18 +651,20 @@ export function App() {
             >
               Allow Once
             </button>
-            <button
-              type="button"
-              className="btn secondary small"
-              onClick={async () => {
-                const item = pendingTools[0];
-                sessionAllowRef.current.add(item.tool);
-                setPendingTools((p) => p.slice(1));
-                await processAssistantTools(`[TOOL:${item.tool} ${item.attrs}]`, config, undefined, sessionAllowRef.current);
-              }}
-            >
-              Allow for Session
-            </button>
+            {pendingTools[0].tool !== 'run_shell' && (
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={async () => {
+                  const item = pendingTools[0];
+                  sessionAllowRef.current.add(item.tool);
+                  setPendingTools((p) => p.slice(1));
+                  await processAssistantTools(`[TOOL:${item.tool} ${item.attrs}]`, config, undefined, sessionAllowRef.current);
+                }}
+              >
+                Allow for Session
+              </button>
+            )}
             <button
               type="button"
               className="btn ghost small"
@@ -766,7 +768,7 @@ export function App() {
             handleSaveConfig({ ...config, memoryPaused: !config.memoryPaused })
           }
           onWipeMemories={() => {
-            fetch('/api/memories', { method: 'DELETE' }).catch(() => {});
+            apiFetch('/api/memories', { method: 'DELETE' }).catch(() => {});
             setMemories([]);
           }}
           onAddMemory={(fact) =>

@@ -192,7 +192,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                     type="button"
                     className="btn ghost small"
                     onClick={() => {
-                      fetch('/api/avatar/current', { method: 'DELETE' }).catch(() => {});
+                      apiFetch('/api/avatar/current', { method: 'DELETE' }).catch(() => {});
                       setDraft((prev) => ({
                         ...prev,
                         avatarDataUrl:
@@ -527,7 +527,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                       type="button"
                       className="btn ghost small"
                       onClick={() => {
-                        fetch('/api/voice/sample', { method: 'DELETE' }).catch(() => {});
+                        apiFetch('/api/voice/sample', { method: 'DELETE' }).catch(() => {});
                         setDraft((prev) => ({
                           ...prev,
                           voice: { ...prev.voice, voiceSampleName: '' },
