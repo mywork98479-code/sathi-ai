@@ -81,7 +81,7 @@ export const PROVIDER_DEFAULTS: Record<
   },
   gemini: {
     label: 'Google Gemini (BYOK)',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     needsKey: true,
   },
@@ -124,12 +124,16 @@ export function loadConfig(): ProviderConfig {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw);
-    return {
+    const merged: ProviderConfig = {
       ...DEFAULT_CONFIG,
       ...parsed,
       voice: { ...DEFAULT_CONFIG.voice, ...(parsed.voice || {}) },
       tools: { ...DEFAULT_CONFIG.tools, ...(parsed.tools || {}) },
     };
+    if (merged.provider === 'gemini' && merged.model === 'gemini-2.5-flash') {
+      merged.model = DEFAULT_CONFIG.model;
+    }
+    return merged;
   } catch {
     return DEFAULT_CONFIG;
   }

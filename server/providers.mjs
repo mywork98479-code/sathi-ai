@@ -4,7 +4,7 @@
 
 export const DEFAULT_MODELS = {
   openai: 'gpt-4o-mini',
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.5-flash-lite',
   ollama: 'llama3.2',
 };
 

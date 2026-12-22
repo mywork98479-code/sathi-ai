@@ -23,7 +23,7 @@ test('buildProviderRequest builds OpenAI streaming request', () => {
 
 test('buildProviderRequest builds Gemini SSE request', () => {
   const req = buildProviderRequest(
-    { provider: 'gemini', apiKey: 'gem-key', model: 'gemini-2.5-flash', baseUrl: '' },
+    { provider: 'gemini', apiKey: 'gem-key', model: 'gemini-3.5-flash-lite', baseUrl: '' },
     [
       { role: 'user', content: 'Hello' },
       { role: 'assistant', content: 'Namaste!' },
@@ -31,7 +31,7 @@ test('buildProviderRequest builds Gemini SSE request', () => {
     'Persona'
   );
   assert.equal(req.format, 'gemini');
-  assert.match(req.url, /models\/gemini-2\.5-flash:streamGenerateContent\?alt=sse&key=gem-key$/);
+  assert.match(req.url, /models\/gemini-3\.5-flash-lite:streamGenerateContent\?alt=sse&key=gem-key$/);
   assert.equal(req.body.contents[1].role, 'model');
   assert.equal(req.body.systemInstruction.parts[0].text, 'Persona');
 });
