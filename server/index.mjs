@@ -1,5 +1,19 @@
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { streamChatCompletion } from './providers.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.join(__dirname, '..', 'dist');
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+};
 
 const PORT = Number(process.env.PORT || 3001);
 
@@ -183,6 +197,20 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, sample: reply.trim().slice(0, 60) });
     } catch (err) {
       return sendJson(res, 200, { ok: false, error: err.message });
+    }
+  }
+
+  if (req.method === 'GET' && !req.url?.startsWith('/api/')) {
+    const reqPath = (req.url || '/').split('?')[0];
+    const safeRel = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
+    let filePath = path.join(DIST_DIR, safeRel === '/' ? 'index.html' : safeRel);
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(DIST_DIR, 'index.html');
+    }
+    if (fs.existsSync(filePath)) {
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      return fs.createReadStream(filePath).pipe(res);
     }
   }
 

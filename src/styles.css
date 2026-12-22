@@ -691,3 +691,16 @@ body,
     display: none;
   }
 }
+
+
+/* Frameless Desktop Drag-to-Move */
+.topbar {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.topbar button,
+.topbar input,
+.avatar-ring {
+  -webkit-app-region: no-drag;
+}
