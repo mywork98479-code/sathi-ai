@@ -49,10 +49,12 @@ from .providers import stream_chat_completion
 from .tools_engine import open_local_app, search_local_files, web_search
 from .voice_engine import (
     VOICE_PRESETS,
+    check_voicestudio_health,
     delete_voice_sample,
     save_voice_sample,
     synthesize_edge_tts,
     synthesize_openai_tts,
+    synthesize_voicestudio_tts,
     transcribe_with_cloud_or_local,
 )
 
@@ -142,6 +144,7 @@ class TtsRequest(BaseModel):
     apiKey: str = ""
     baseUrl: str = "https://api.openai.com/v1"
     openaiVoice: str = "nova"
+    voicestudioUrl: str = "http://127.0.0.1:7860"
 
 
 class TextBody(BaseModel):
@@ -225,6 +228,11 @@ def voice_presets() -> dict[str, Any]:
     return VOICE_PRESETS
 
 
+@app.get("/api/voicestudio/status")
+async def voicestudio_status(url: str = "http://127.0.0.1:7860") -> dict[str, Any]:
+    return await check_voicestudio_health(url)
+
+
 @app.post("/api/tts")
 async def tts(req: TtsRequest) -> Response:
     if not req.text.strip():
@@ -233,6 +241,10 @@ async def tts(req: TtsRequest) -> Response:
         if req.mode == "openai" and req.apiKey.strip():
             audio = await synthesize_openai_tts(
                 req.text, req.apiKey, req.baseUrl, req.openaiVoice
+            )
+        elif req.mode == "voicestudio":
+            audio = await synthesize_voicestudio_tts(
+                req.text, req.voicestudioUrl, req.preset
             )
         else:
             audio = await synthesize_edge_tts(req.text, req.preset)

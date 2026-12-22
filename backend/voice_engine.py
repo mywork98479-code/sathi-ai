@@ -55,6 +55,38 @@ async def synthesize_openai_tts(
         return res.content
 
 
+async def check_voicestudio_health(voicestudio_url: str = "http://127.0.0.1:7860") -> dict:
+    root = (voicestudio_url or "http://127.0.0.1:7860").rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            res = await client.get(f"{root}/health")
+            return {"ok": res.status_code < 400, "url": root}
+    except Exception as exc:
+        return {"ok": False, "url": root, "error": str(exc)}
+
+
+async def synthesize_voicestudio_tts(
+    text: str,
+    voicestudio_url: str = "http://127.0.0.1:7860",
+    preset_id: str = "swara-sweet",
+) -> bytes:
+    """Synthesize speech via local VoiceStudio (OmniVoice) with Edge-TTS fallback."""
+    root = (voicestudio_url or "http://127.0.0.1:7860").rstrip("/")
+    payload = {"text": text[:1500], "voice": preset_id, "language": "auto"}
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            for endpoint in (f"{root}/api/tts", f"{root}/synthesize", f"{root}/v1/audio/speech"):
+                try:
+                    res = await client.post(endpoint, json=payload)
+                    if res.status_code == 200 and res.content:
+                        return res.content
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return await synthesize_edge_tts(text, preset_id)
+
+
 MAX_VOICE_SAMPLE_BYTES = 10 * 1024 * 1024
 MAX_STT_AUDIO_BYTES = 15 * 1024 * 1024
 
