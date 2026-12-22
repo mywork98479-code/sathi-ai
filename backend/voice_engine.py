@@ -55,8 +55,30 @@ async def synthesize_openai_tts(
         return res.content
 
 
+MAX_VOICE_SAMPLE_BYTES = 10 * 1024 * 1024
+MAX_STT_AUDIO_BYTES = 15 * 1024 * 1024
+
+
+def detect_audio_ext(raw_bytes: bytes) -> str | None:
+    if raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WAVE":
+        return ".wav"
+    if raw_bytes.startswith(b"ID3") or raw_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return ".mp3"
+    if raw_bytes.startswith(b"OggS"):
+        return ".ogg"
+    if raw_bytes.startswith(b"\x1a\x45\xdf\xa3"):
+        return ".webm"
+    return None
+
+
 def save_voice_sample(raw_bytes: bytes, ext: str = ".wav") -> Path:
-    target = DATA_DIR / f"voice_sample{ext}"
+    if len(raw_bytes) > MAX_VOICE_SAMPLE_BYTES:
+        raise ValueError("Voice sample exceeds 10 MB limit")
+    detected = detect_audio_ext(raw_bytes)
+    if not detected:
+        raise ValueError("Invalid audio content: expected WAV, MP3, OGG, or WebM")
+    delete_voice_sample()
+    target = DATA_DIR / f"voice_sample{detected}"
     target.write_bytes(raw_bytes)
     return target
 
@@ -101,6 +123,8 @@ async def transcribe_with_cloud_or_local(
     language: str = "en",
 ) -> dict:
     """Transcribe mic audio via local faster-whisper, Gemini audio, or OpenAI Whisper."""
+    if len(raw_bytes) > MAX_STT_AUDIO_BYTES:
+        return {"ok": False, "error": "Audio input exceeds 15 MB limit"}
     tmp = DATA_DIR / ("stt_input.webm" if "webm" in mime_type else "stt_input.wav")
     tmp.write_bytes(raw_bytes)
 

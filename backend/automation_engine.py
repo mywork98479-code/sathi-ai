@@ -14,8 +14,20 @@ WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
 
 def safe_workspace_path(rel_path: str) -> Path:
     clean = rel_path.strip().lstrip("/\\")
-    target = (WORKSPACE_DIR / clean).resolve()
-    if not str(target).startswith(str(WORKSPACE_DIR.resolve())):
+    if not clean:
+        raise ValueError("Empty path")
+    root_resolved = WORKSPACE_DIR.resolve()
+    raw_target = WORKSPACE_DIR / clean
+
+    # Reject symlinks anywhere along the path before resolving
+    cur = WORKSPACE_DIR
+    for part in Path(clean).parts:
+        cur = cur / part
+        if cur.exists() and cur.is_symlink():
+            raise ValueError("Symlinks are not allowed inside workspace")
+
+    target = raw_target.resolve()
+    if not target.is_relative_to(root_resolved):
         raise ValueError("Path escapes workspace directory")
     return target
 

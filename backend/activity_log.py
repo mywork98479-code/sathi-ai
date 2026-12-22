@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .db import DB_PATH, delete_memory, delete_reminder
+from .vault import redact_secrets
 
 
 def _conn() -> sqlite3.Connection:
@@ -50,9 +51,9 @@ def log_activity(
         "id": str(uuid.uuid4()),
         "timestamp": int(time.time() * 1000),
         "tool": tool,
-        "summary": summary,
+        "summary": redact_secrets(summary),
         "status": status,
-        "result": result[:400],
+        "result": redact_secrets(result[:400]),
         "rollback_type": rollback_type,
         "rollback_target": rollback_target,
         "undone": False,

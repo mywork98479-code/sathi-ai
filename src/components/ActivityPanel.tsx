@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X, RotateCcw, History } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface ActivityEntry {
   id: string;
@@ -25,7 +26,7 @@ export function ActivityPanel({ onClose, onUndoSuccess }: ActivityPanelProps) {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/activity');
+      const res = await apiFetch('/api/activity');
       if (res.ok) setItems(await res.json());
     } finally {
       setLoading(false);
@@ -37,7 +38,7 @@ export function ActivityPanel({ onClose, onUndoSuccess }: ActivityPanelProps) {
   }, []);
 
   const handleUndo = async (id: string) => {
-    const res = await fetch(`/api/activity/${id}/undo`, { method: 'POST' });
+    const res = await apiFetch(`/api/activity/${id}/undo`, { method: 'POST' });
     const data = await res.json();
     if (data.ok) {
       onUndoSuccess(`Rolled back (${data.rollback_type})`);

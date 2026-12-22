@@ -11,7 +11,7 @@
     "build": "vite build",
     "desktop": "npm run build && electron .",
     "preview": "vite preview",
-    "test": ".\\.venv\\Scripts\\python.exe -m pytest tests/test_backend.py"
+    "test": ".\\.venv\\Scripts\\python.exe -m pytest tests/"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

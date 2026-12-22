@@ -1,8 +1,11 @@
+import hmac
 import json
+import os
+import secrets
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -13,7 +16,7 @@ from .screen_agent import capture_screen_png, get_screen_info, perform_gui_actio
 from .video_tools import check_video_prerequisites, scaffold_video_project
 from .jarvis_router import handle_direct_jarvis_intent
 from .mcp_guard import McpGuard
-from .vault import ApiKeyVault
+from .vault import ApiKeyVault, redact_secrets
 from .db import (
     DATA_DIR,
     add_memory,
@@ -25,6 +28,7 @@ from .db import (
     list_reminders,
     load_settings,
     save_settings,
+    toggle_memory_prompt,
     toggle_reminder,
     update_memory,
     wipe_all_memories,
@@ -43,10 +47,58 @@ from .voice_engine import (
 init_db()
 init_activity_table()
 
+API_TOKEN = os.getenv("SATHI_API_TOKEN") or secrets.token_urlsafe(32)
+ALLOWED_ORIGINS = {
+    "http://127.0.0.1:3001",
+    "http://localhost:3001",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+}
+
 app = FastAPI(title="Sathi AI (Jarvis-Her Backend)", version="2.0.0")
 DIST_DIR = Path(__file__).resolve().parent.parent / "dist"
 vault = ApiKeyVault(DATA_DIR / "vault.json")
 mcp_guard = McpGuard(Path(__file__).resolve().parent.parent / "mcp_servers.json")
+
+
+@app.middleware("http")
+async def local_api_auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/"):
+        origin = request.headers.get("origin", "")
+        if origin and origin not in ALLOWED_ORIGINS:
+            return JSONResponse(status_code=403, content={"error": "Origin not allowed"})
+        if path not in ("/api/health", "/api/avatar/current"):
+            token = request.headers.get("x-sathi-token", "")
+            if not token or not hmac.compare_digest(token, API_TOKEN):
+                return JSONResponse(status_code=401, content={"error": "Unauthorized local API request"})
+    return await call_next(request)
+
+
+def _resolve_provider_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    out = dict(cfg)
+    prov = str(out.get("provider") or "gemini")
+    if not str(out.get("apiKey") or "").strip():
+        sec = vault.get_secret(prov)
+        if sec:
+            out["apiKey"] = sec["api_key"]
+            if sec.get("base_url"):
+                out["baseUrl"] = sec["base_url"]
+            if sec.get("model"):
+                out["model"] = sec["model"]
+    return out
+
+
+def _require_approval(server: str, tool: str, args: dict[str, Any], body: dict[str, Any]) -> None:
+    guard = mcp_guard.verify_action(
+        server,
+        tool,
+        args,
+        approval_token=str(body.get("approval_token") or ""),
+        approved=bool(body.get("approved", False)),
+    )
+    if not guard.get("ok"):
+        raise HTTPException(status_code=403, detail=guard)
 
 
 class ChatRequest(BaseModel):
@@ -110,32 +162,35 @@ def post_settings(payload: dict[str, Any]) -> dict[str, Any]:
 
 @app.post("/api/chat")
 async def chat_stream(req: ChatRequest) -> StreamingResponse:
+    resolved_cfg = _resolve_provider_config(req.config)
+
     async def event_gen():
         try:
             async for token in stream_chat_completion(
-                req.config, req.messages, req.systemPrompt
+                resolved_cfg, req.messages, req.systemPrompt
             ):
                 yield f"data: {json.dumps({'type': 'token', 'text': token})}\n\n"
             yield f"data: {json.dumps({'type': 'done'})}\n\n"
         except Exception as exc:
-            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'message': redact_secrets(str(exc))})}\n\n"
 
     return StreamingResponse(event_gen(), media_type="text/event-stream")
 
 
 @app.post("/api/test-connection")
 async def test_connection(req: TestConnectionRequest) -> dict[str, Any]:
+    resolved_cfg = _resolve_provider_config(req.config)
     try:
         sample = ""
         async for token in stream_chat_completion(
-            req.config,
+            resolved_cfg,
             [{"role": "user", "content": 'Say "ok" in one word.'}],
             "Reply concisely.",
         ):
             sample += token
         return {"ok": True, "sample": sample.strip()[:60]}
     except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": redact_secrets(str(exc))}
 
 
 @app.get("/api/voice/presets")
@@ -162,8 +217,11 @@ async def tts(req: TtsRequest) -> Response:
 @app.post("/api/voice/sample")
 async def upload_voice_sample(file: UploadFile = File(...)) -> dict[str, Any]:
     raw = await file.read()
-    ext = Path(file.filename or "sample.wav").suffix or ".wav"
-    saved = save_voice_sample(raw, ext)
+    try:
+        saved = save_voice_sample(raw, Path(file.filename or "sample.wav").suffix or ".wav")
+    except ValueError as exc:
+        status = 413 if "exceeds" in str(exc) else 400
+        raise HTTPException(status_code=status, detail=str(exc))
     return {"ok": True, "path": str(saved), "bytes": len(raw)}
 
 
@@ -178,21 +236,29 @@ async def stt(
 ) -> dict[str, Any]:
     raw = await file.read()
     mime = file.content_type or "audio/webm"
-    return await transcribe_with_cloud_or_local(
+    sec = vault.get_secret(provider) if (provider and not apiKey.strip()) else None
+    res = await transcribe_with_cloud_or_local(
         raw,
         mime_type=mime,
         provider=provider,
-        api_key=apiKey,
-        base_url=baseUrl,
-        model=model,
+        api_key=apiKey or (sec["api_key"] if sec else ""),
+        base_url=baseUrl or (sec.get("base_url", "") if sec else ""),
+        model=model or (sec.get("model", "") if sec else "gemini-3.5-flash-lite"),
         language=language,
     )
+    if res.get("error"):
+        res["error"] = redact_secrets(str(res["error"]))
+    return res
 
 
 @app.post("/api/avatar/upload")
 async def upload_avatar(file: UploadFile = File(...)) -> dict[str, Any]:
     raw = await file.read()
-    saved = save_uploaded_avatar(raw, file.filename or "avatar.png")
+    try:
+        saved = save_uploaded_avatar(raw, file.filename or "avatar.png")
+    except ValueError as exc:
+        status = 413 if "exceeds" in str(exc) else 400
+        raise HTTPException(status_code=status, detail=str(exc))
     return {"ok": True, "url": "/api/avatar/current", "filename": saved.name}
 
 
@@ -234,6 +300,11 @@ def api_add_memory(body: TextBody) -> dict[str, Any]:
 @app.put("/api/memories/{mem_id}")
 def api_update_memory(mem_id: str, body: TextBody) -> dict[str, Any]:
     return {"ok": update_memory(mem_id, body.text)}
+
+
+@app.post("/api/memories/{mem_id}/toggle-prompt")
+def api_toggle_memory_prompt(mem_id: str) -> dict[str, Any]:
+    return {"ok": toggle_memory_prompt(mem_id)}
 
 
 @app.delete("/api/memories/{mem_id}")
@@ -349,10 +420,19 @@ def api_undo_activity(entry_id: str) -> dict[str, Any]:
     return undo_activity(entry_id)
 
 
+@app.post("/api/approvals/issue")
+def api_issue_approval(body: dict[str, Any]) -> dict[str, Any]:
+    tool = str(body.get("tool") or "")
+    args = dict(body.get("args") or {})
+    scope = str(body.get("scope") or "once")
+    return mcp_guard.issue_approval(tool, args, scope=scope)
+
+
 @app.post("/api/coding/scaffold")
 def api_coding_scaffold(body: dict[str, Any]) -> dict[str, Any]:
     name = str(body.get("name") or "sathi-app")
     template = str(body.get("template") or "html-tailwind")
+    _require_approval("coding", "scaffold_app", {"name": name, "template": template}, body)
     try:
         res = scaffold_app(name, template)
         log_activity("scaffold_app", f"Built {template} app '{name}'", "done", res.get("app_dir", ""), "dir", res.get("app_dir", ""))
@@ -367,8 +447,11 @@ def api_coding_write(body: dict[str, Any]) -> dict[str, Any]:
     content = str(body.get("content") or "")
     if not rel_path:
         raise HTTPException(status_code=400, detail="Missing path")
+    _require_approval("coding", "write_file", {"path": rel_path}, body)
     try:
-        return write_project_file(rel_path, content)
+        res = write_project_file(rel_path, content)
+        log_activity("write_file", f"Wrote {rel_path}", "done", res.get("path", ""), "file", res.get("path", ""))
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -376,11 +459,8 @@ def api_coding_write(body: dict[str, Any]) -> dict[str, Any]:
 @app.post("/api/automation/shell")
 def api_automation_shell(body: dict[str, Any]) -> dict[str, Any]:
     cmd = str(body.get("command") or "").strip()
-    approved = bool(body.get("approved", False))
     cwd = str(body.get("cwd") or "")
-    guard = mcp_guard.evaluate_tool_call("pc-automation", "shell", {"command": cmd}, approved=approved)
-    if not guard.get("ok"):
-        return guard
+    _require_approval("pc-automation", "shell", {"command": cmd}, body)
     return run_approved_shell(cmd, cwd)
 
 
@@ -394,8 +474,11 @@ def api_video_scaffold(body: dict[str, Any]) -> dict[str, Any]:
     engine = str(body.get("engine") or "hyperframes")
     title = str(body.get("title") or "sathi-video")
     topic = str(body.get("topic") or title)
+    _require_approval("video", "create_video", {"engine": engine, "title": title, "topic": topic}, body)
     try:
-        return scaffold_video_project(engine, title, topic)
+        res = scaffold_video_project(engine, title, topic)
+        log_activity("create_video", f"Created {engine} video '{title}'", "done", res.get("project_dir", ""), "dir", res.get("project_dir", ""))
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -406,7 +489,8 @@ def api_screen_info() -> dict[str, Any]:
 
 
 @app.post("/api/screen/capture")
-def api_screen_capture() -> dict[str, Any]:
+def api_screen_capture(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    _require_approval("screen-agent", "screen_capture", {}, body or {})
     return capture_screen_png()
 
 
@@ -417,13 +501,8 @@ def api_screen_action(body: dict[str, Any]) -> dict[str, Any]:
     y = int(body.get("y") or 0)
     text = str(body.get("text") or "")
     dry_run = bool(body.get("dry_run", True))
-    approved = bool(body.get("approved", False))
     if not dry_run:
-        guard = mcp_guard.evaluate_tool_call(
-            "screen-agent", f"gui_{action}", {"x": x, "y": y, "text": text}, approved=approved
-        )
-        if not guard.get("ok"):
-            return guard
+        _require_approval("screen-agent", f"gui_{action}", {"x": x, "y": y, "text": text}, body)
     return perform_gui_action(action, x=x, y=y, text=text, dry_run=dry_run)
 
 

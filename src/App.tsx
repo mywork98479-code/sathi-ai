@@ -28,6 +28,7 @@ import {
   saveReminders,
 } from './lib/storage';
 import { streamChat } from './lib/chatStream';
+import { apiFetch } from './lib/api';
 import {
   buildCompanionSystemPrompt,
   PendingToolCall,
@@ -145,11 +146,17 @@ export function App() {
 
     const needsKey = PROVIDER_DEFAULTS[config.provider].needsKey;
     if (needsKey && !config.apiKey.trim()) {
-      setError(
-        `Please add your ${config.provider} API key in Settings (or switch to local Ollama).`
-      );
-      setShowSettings(true);
-      return;
+      // Key may be stored securely in DPAPI Vault on backend; check vault summary before blocking
+      const vaultRes: Record<string, { has_key?: boolean }> = await apiFetch('/api/vault/keys')
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({}));
+      if (!vaultRes?.[config.provider]?.has_key) {
+        setError(
+          `Please add your ${config.provider} API key in Settings (or switch to local Ollama).`
+        );
+        setShowSettings(true);
+        return;
+      }
     }
 
     stopSpeaking();
@@ -194,7 +201,7 @@ export function App() {
 
     try {
       // Fast deterministic Jarvis intent check (instant local PC/memory/media actions)
-      const intentRes = await fetch('/api/jarvis/intent', {
+      const intentRes = await apiFetch('/api/jarvis/intent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, memoryPaused: config.memoryPaused }),

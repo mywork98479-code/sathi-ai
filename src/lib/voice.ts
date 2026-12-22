@@ -1,3 +1,4 @@
+import { apiFetch } from './api';
 import { ProviderConfig, VoiceConfig } from '../types';
 
 let currentAudio: HTMLAudioElement | null = null;
@@ -79,7 +80,7 @@ export async function speakText(
   ) {
     try {
       currentTtsAbort = new AbortController();
-      const res = await fetch('/api/tts', {
+      const res = await apiFetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: currentTtsAbort.signal,
@@ -203,7 +204,7 @@ export function startListening(
               form.append('baseUrl', providerConfig.baseUrl);
               form.append('model', providerConfig.model);
             }
-            const res = await fetch('/api/voice/stt', { method: 'POST', body: form });
+            const res = await apiFetch('/api/voice/stt', { method: 'POST', body: form });
             const data = await res.json();
             if (data.ok && data.text) {
               onFinal(data.text);

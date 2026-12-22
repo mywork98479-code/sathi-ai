@@ -1,3 +1,4 @@
+import { apiFetch } from './api';
 import {
   ChatMessage,
   EdgeVoicePreset,
@@ -180,11 +181,26 @@ export function loadConfig(): ProviderConfig {
 }
 
 export function saveConfig(config: ProviderConfig): void {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
-  fetch('/api/settings', {
+  // Never store raw API keys in localStorage; persist keys in DPAPI Vault only.
+  const safeCopy: ProviderConfig = { ...config, apiKey: '' };
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(safeCopy));
+  if (config.apiKey.trim()) {
+    apiFetch('/api/vault/keys', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider: config.provider,
+        api_key: config.apiKey.trim(),
+        enabled: true,
+        base_url: config.baseUrl,
+        model: config.model,
+      }),
+    }).catch(() => {});
+  }
+  apiFetch('/api/settings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(config),
+    body: JSON.stringify(safeCopy),
   }).catch(() => {});
 }
 

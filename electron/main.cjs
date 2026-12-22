@@ -1,5 +1,9 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, globalShortcut } = require('electron');
+const crypto = require('node:crypto');
 const path = require('node:path');
+
+const SATHI_API_TOKEN = process.env.SATHI_API_TOKEN || crypto.randomBytes(24).toString('hex');
+process.env.SATHI_API_TOKEN = SATHI_API_TOKEN;
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
@@ -54,7 +58,7 @@ function startBackend() {
     serverProc = spawn(
       venvPython,
       ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '3001'],
-      { cwd: rootDir, stdio: 'ignore' }
+      { cwd: rootDir, env: { ...process.env, SATHI_API_TOKEN }, stdio: 'ignore' }
     );
     return;
   }
@@ -86,6 +90,7 @@ async function createWindow() {
     hasShadow: true,
     icon,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },

@@ -1,3 +1,4 @@
+import { apiFetch } from './api';
 import { ChatMessage, ProviderConfig } from '../types';
 
 export async function streamChat(
@@ -7,7 +8,7 @@ export async function streamChat(
   signal?: AbortSignal,
   systemPromptOverride?: string
 ): Promise<void> {
-  const res = await fetch('/api/chat', {
+  const res = await apiFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -58,7 +59,7 @@ export async function streamChat(
 export async function testProviderConnection(
   config: ProviderConfig
 ): Promise<{ ok: boolean; sample?: string; error?: string }> {
-  const res = await fetch('/api/test-connection', {
+  const res = await apiFetch('/api/test-connection', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ config }),

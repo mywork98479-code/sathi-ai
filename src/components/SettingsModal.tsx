@@ -25,6 +25,7 @@ import {
 } from '../lib/storage';
 import { testProviderConnection } from '../lib/chatStream';
 import { speakText } from '../lib/voice';
+import { apiFetch } from '../lib/api';
 
 interface SettingsModalProps {
   config: ProviderConfig;
@@ -91,7 +92,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
 
     const form = new FormData();
     form.append('file', file);
-    fetch('/api/avatar/upload', { method: 'POST', body: form }).catch(() => {});
+    apiFetch('/api/avatar/upload', { method: 'POST', body: form }).catch(() => {});
   };
 
   const handleVoiceSampleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -100,7 +101,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
     const form = new FormData();
     form.append('file', file);
     try {
-      const res = await fetch('/api/voice/sample', { method: 'POST', body: form });
+      const res = await apiFetch('/api/voice/sample', { method: 'POST', body: form });
       if (res.ok) {
         setDraft((prev) => ({
           ...prev,

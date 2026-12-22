@@ -25,10 +25,14 @@ def init_db() -> None:
                 id TEXT PRIMARY KEY,
                 fact TEXT NOT NULL,
                 category TEXT NOT NULL DEFAULT 'general',
+                include_in_prompt INTEGER NOT NULL DEFAULT 1,
                 created_at INTEGER NOT NULL
             )
             """
         )
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(memories)").fetchall()}
+        if "include_in_prompt" not in cols:
+            conn.execute("ALTER TABLE memories ADD COLUMN include_in_prompt INTEGER NOT NULL DEFAULT 1")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS reminders (
@@ -45,9 +49,9 @@ def init_db() -> None:
 def list_memories() -> list[dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT id, fact, category, created_at FROM memories ORDER BY created_at DESC"
+            "SELECT id, fact, category, include_in_prompt, created_at FROM memories ORDER BY created_at DESC"
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [{**dict(r), "include_in_prompt": bool(r["include_in_prompt"])} for r in rows]
 
 
 def add_memory(fact: str, category: str = "general") -> dict[str, Any]:
@@ -55,15 +59,26 @@ def add_memory(fact: str, category: str = "general") -> dict[str, Any]:
         "id": str(uuid.uuid4()),
         "fact": fact.strip(),
         "category": category,
+        "include_in_prompt": True,
         "created_at": int(time.time() * 1000),
     }
     with get_conn() as conn:
         conn.execute(
-            "INSERT INTO memories (id, fact, category, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO memories (id, fact, category, include_in_prompt, created_at) VALUES (?, ?, ?, 1, ?)",
             (item["id"], item["fact"], item["category"], item["created_at"]),
         )
         conn.commit()
     return item
+
+
+def toggle_memory_prompt(mem_id: str) -> bool:
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE memories SET include_in_prompt = CASE WHEN include_in_prompt = 1 THEN 0 ELSE 1 END WHERE id = ?",
+            (mem_id,),
+        )
+        conn.commit()
+        return cur.rowcount > 0
 
 
 def update_memory(mem_id: str, fact: str) -> bool:

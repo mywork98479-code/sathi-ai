@@ -5,6 +5,19 @@ import httpx
 from .db import DATA_DIR
 
 ALLOWED_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+
+
+def detect_image_ext(raw_bytes: bytes) -> str | None:
+    if len(raw_bytes) > MAX_AVATAR_BYTES:
+        raise ValueError("Avatar image exceeds 5 MB limit")
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if raw_bytes.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return ".webp"
+    return None
 
 
 def get_saved_avatar_path() -> Optional[Path]:
@@ -16,9 +29,9 @@ def get_saved_avatar_path() -> Optional[Path]:
 
 
 def save_uploaded_avatar(raw_bytes: bytes, filename: str) -> Path:
-    ext = Path(filename).suffix.lower()
-    if ext not in ALLOWED_EXTS:
-        ext = ".png"
+    ext = detect_image_ext(raw_bytes)
+    if not ext:
+        raise ValueError("Invalid image content: only PNG, JPG, or WEBP magic bytes are accepted")
     for old_ext in ALLOWED_EXTS:
         old = DATA_DIR / f"avatar{old_ext}"
         if old.exists():

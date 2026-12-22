@@ -1,3 +1,4 @@
+import { apiFetch } from './api';
 import { EmotionState, MemoryItem, ProviderConfig, ReminderItem } from '../types';
 
 export function buildCompanionSystemPrompt(
@@ -158,7 +159,7 @@ export async function processAssistantTools(
       })
         .then((r) => r.json())
         .then((m) =>
-          fetch('/api/activity', {
+          apiFetch('/api/activity', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -175,7 +176,7 @@ export async function processAssistantTools(
     } else if (tool === 'remind' && config.tools.reminders) {
       newReminders.push(val);
       usedLabels.push(`Added reminder: "${val}"`);
-      fetch('/api/reminders', {
+      apiFetch('/api/reminders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: val }),
@@ -190,7 +191,7 @@ export async function processAssistantTools(
       }
     } else if (tool === 'open_app' && config.tools.pcControl) {
       try {
-        const res = await fetch('/api/tools/run', {
+        const res = await apiFetch('/api/tools/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ tool: 'open_app', arg: val }),
@@ -202,7 +203,7 @@ export async function processAssistantTools(
       }
     } else if (tool === 'search_files' && config.tools.pcControl) {
       try {
-        const res = await fetch('/api/tools/run', {
+        const res = await apiFetch('/api/tools/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ tool: 'search_files', arg: val }),
@@ -222,10 +223,10 @@ export async function processAssistantTools(
       const template = tplMatch?.[1]?.trim() || 'html-tailwind';
       onProgress?.(`Coding ${template} app: ${appName}`, 78, `Scaffolding files in workspace/${appName}...`);
       try {
-        const res = await fetch('/api/coding/scaffold', {
+        const res = await apiFetch('/api/coding/scaffold', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: appName, template }),
+          body: JSON.stringify({ name: appName, template, approved: true }),
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Built ${template} app: ${appName}` : `Build failed`);
@@ -246,10 +247,10 @@ export async function processAssistantTools(
         `[Script] Topic: "${topic}"\n[Editor] Preparing ${eng} timeline & scenes...`
       );
       try {
-        const res = await fetch('/api/video/scaffold', {
+        const res = await apiFetch('/api/video/scaffold', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ engine: eng, title, topic }),
+          body: JSON.stringify({ engine: eng, title, topic, approved: true }),
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Created ${eng} video: ${title}` : `Video scaffold failed`);
@@ -266,7 +267,7 @@ export async function processAssistantTools(
       }
     } else if (tool === 'screen_info' && config.tools.pcControl) {
       try {
-        const res = await fetch('/api/screen/info');
+        const res = await apiFetch('/api/screen/info');
         const data = await res.json();
         usedLabels.push(`Screen: ${data.active_window} (${data.width}x${data.height})`);
       } catch {
@@ -274,7 +275,11 @@ export async function processAssistantTools(
       }
     } else if (tool === 'screen_capture' && config.tools.pcControl) {
       try {
-        const res = await fetch('/api/screen/capture', { method: 'POST' });
+        const res = await apiFetch('/api/screen/capture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approved: true }),
+        });
         const data = await res.json();
         usedLabels.push(data.ok ? `Captured screen` : `Screen capture failed`);
       } catch {
@@ -291,7 +296,7 @@ export async function processAssistantTools(
   if (searchQueries.length > 0) {
     for (const q of searchQueries) {
       try {
-        const res = await fetch('/api/web-search', {
+        const res = await apiFetch('/api/web-search', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query: q }),

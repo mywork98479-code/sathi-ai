@@ -6,6 +6,7 @@ import ctypes.wintypes
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +61,12 @@ def _dpapi_unprotect(b64_text: str) -> bytes:
         ctypes.windll.kernel32.LocalFree(blob_out.pbData)
 
 
+def redact_secrets(text: str) -> str:
+    s = re.sub(r"sk-[A-Za-z0-9_-]{8,}", "sk-••••", text)
+    s = re.sub(r"AIza[A-Za-z0-9_-]{8,}", "AIza••••", s)
+    return s
+
+
 def mask_secret(secret: str) -> str:
     s = secret.strip()
     if len(s) <= 6:
@@ -104,6 +111,19 @@ class ApiKeyVault:
             self.vault_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
             return True
         return False
+
+    def get_secret(self, provider: str) -> dict[str, Any] | None:
+        data = self._read_raw()
+        entry = data["providers"].get(provider)
+        if not entry or not entry.get("enabled") or not entry.get("encrypted_key"):
+            return None
+        key = _dpapi_unprotect(entry["encrypted_key"]).decode("utf-8")
+        return {
+            "provider": provider,
+            "api_key": key,
+            "base_url": entry.get("base_url", ""),
+            "model": entry.get("model", ""),
+        }
 
     def get_masked_summary(self) -> dict[str, Any]:
         data = self._read_raw()
