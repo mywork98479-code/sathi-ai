@@ -59,8 +59,10 @@ export function buildCompanionSystemPrompt(
     toolLines.push(
       '- Open local app (notepad, calc, explorer, chrome, edge, vscode, spotify): [TOOL:open_app app="<name>"]',
       '- Search local files: [TOOL:search_files query="<filename>"]',
-      '- Scaffold a new app in workspace (html-tailwind, python-fastapi, node-cli): [TOOL:scaffold_app name="<app-name>" template="html-tailwind"]',
-      '- Create video project (hyperframes, remotion, manim, moneyprinter): [TOOL:create_video engine="hyperframes" title="<title>" topic="<topic>"]'
+      '- Build an app (html-tailwind, python-fastapi, node-cli): [TOOL:scaffold_app name="<app-name>" template="html-tailwind"]',
+      '- Create video project — pick the best engine automatically (hyperframes for HTML/CSS, remotion for React, manim for math/explainer, moneyprinter for topic shorts): [TOOL:create_video engine="hyperframes" title="<title>" topic="<topic>"]',
+      '- Inspect screen / active window: [TOOL:screen_info query="now"]',
+      '- Capture screenshot: [TOOL:screen_capture query="now"]'
     );
   }
 
@@ -100,7 +102,7 @@ export async function processAssistantTools(
   const emotionMatch = rawText.match(/\[EMOTION:(caring|happy|playful|excited|focused|empathy|neutral)\]/i);
   const emotion = (emotionMatch?.[1]?.toLowerCase() as EmotionState) || null;
 
-  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app|create_video)\s+([^\]]+)\]/g;
+  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app|create_video|screen_info|screen_capture)\s+([^\]]+)\]/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(rawText)) !== null) {
@@ -191,6 +193,22 @@ export async function processAssistantTools(
         const data = await res.json();
         usedLabels.push(data.ok ? `Created ${eng} video: ${title}` : `Video scaffold failed`);
         if (data.project_dir) extraOutput.push(`Video project: ${data.project_dir}\nRender: ${data.render_cmd}`);
+      } catch {
+        // ignore
+      }
+    } else if (tool === 'screen_info' && config.tools.pcControl) {
+      try {
+        const res = await fetch('/api/screen/info');
+        const data = await res.json();
+        usedLabels.push(`Screen: ${data.active_window} (${data.width}x${data.height})`);
+      } catch {
+        // ignore
+      }
+    } else if (tool === 'screen_capture' && config.tools.pcControl) {
+      try {
+        const res = await fetch('/api/screen/capture', { method: 'POST' });
+        const data = await res.json();
+        usedLabels.push(data.ok ? `Captured screen` : `Screen capture failed`);
       } catch {
         // ignore
       }

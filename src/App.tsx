@@ -57,6 +57,7 @@ export function App() {
   const [dreaming, setDreaming] = useState(false);
   const [emotion, setEmotion] = useState<EmotionState>('caring');
   const [showHud, setShowHud] = useState(true);
+  const [taskProgress, setTaskProgress] = useState<{ label: string; pct: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
@@ -130,6 +131,7 @@ export function App() {
     const history = [...messages, userMsg];
     setMessages([...history, assistantMsg]);
     setStreaming(true);
+    setTaskProgress({ label: 'Thinking & streaming reply...', pct: 35 });
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -161,6 +163,7 @@ export function App() {
         enrichedSystemPrompt
       );
 
+      setTaskProgress({ label: 'Running selected tools...', pct: 75 });
       const toolResult = await processAssistantTools(rawReply, config);
       if (toolResult.emotion) {
         setEmotion(toolResult.emotion);
@@ -200,12 +203,18 @@ export function App() {
       );
 
       if (config.voice.enabled && toolResult.cleanedText) {
+        setTaskProgress({ label: 'Speaking reply...', pct: 92 });
         await speakText(
           toolResult.cleanedText,
           config,
           () => setSpeaking(true),
-          () => setSpeaking(false)
+          () => {
+            setSpeaking(false);
+            setTaskProgress(null);
+          }
         );
+      } else {
+        setTaskProgress(null);
       }
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
@@ -218,6 +227,7 @@ export function App() {
     } finally {
       abortRef.current = null;
       setStreaming(false);
+      setTaskProgress((prev) => (prev?.label === 'Speaking reply...' ? prev : null));
     }
   };
 
@@ -342,10 +352,26 @@ export function App() {
           }}
           onDreamConsolidate={() => {
             setDreaming(true);
-            setTimeout(() => setDreaming(false), 2000);
+            setTaskProgress({ label: 'Dream cycle: consolidating memories...', pct: 65 });
+            setTimeout(() => {
+              setDreaming(false);
+              setTaskProgress(null);
+            }, 2000);
           }}
-          onMcpResult={(msg) => setError(msg)}
         />
+      )}
+
+      {taskProgress && (
+        <div className="progress-mini-win" role="status" aria-live="polite">
+          <div className="progress-mini-head">
+            <span className="progress-dot" />
+            <span>{taskProgress.label}</span>
+            <span className="progress-pct">{taskProgress.pct}%</span>
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill" style={{ width: `${taskProgress.pct}%` }} />
+          </div>
+        </div>
       )}
 
       <main className="chat-area">
