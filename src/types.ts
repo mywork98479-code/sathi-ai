@@ -13,11 +13,17 @@ export type EmotionState =
 
 export type TtsMode = 'edge' | 'browser' | 'openai';
 
+export type CompanionGender = 'female' | 'male';
+
 export type EdgeVoicePreset =
   | 'swara-sweet'
   | 'neerja-warm'
   | 'jenny-energetic'
-  | 'aria-calm';
+  | 'aria-calm'
+  | 'madhur-warm'
+  | 'prabhat-calm'
+  | 'guy-energetic'
+  | 'ryan-jarvis';
 
 export interface VoiceConfig {
   enabled: boolean;
@@ -45,6 +51,7 @@ export interface ProviderConfig {
   baseUrl: string;
   model: string;
   companionName: string;
+  gender: CompanionGender;
   personaId: PersonaId;
   moodWarmth: number;
   systemPrompt: string;

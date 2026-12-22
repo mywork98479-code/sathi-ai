@@ -40,11 +40,35 @@ export const DEFAULT_AVATAR_SVG =
     </svg>`
   );
 
-export const EDGE_VOICE_PRESETS: Record<EdgeVoicePreset, string> = {
-  'swara-sweet': 'Swara — Sweet Hinglish / Hindi Female (Neural)',
-  'neerja-warm': 'Neerja — Warm Indian English Female (Neural)',
-  'jenny-energetic': 'Jenny — Energetic Female (Neural)',
-  'aria-calm': 'Aria — Calm Jarvis Female (Neural)',
+export const DEFAULT_MALE_AVATAR_SVG =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <defs>
+        <linearGradient id="mbg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#13223f"/>
+          <stop offset="100%" stop-color="#1c1538"/>
+        </linearGradient>
+      </defs>
+      <rect width="240" height="240" rx="120" fill="url(#mbg)"/>
+      <circle cx="120" cy="116" r="46" fill="#e9baa6"/>
+      <path d="M74 108c6-34 28-48 48-48 24 0 42 14 44 48-14-14-30-20-48-20s-32 6-44 20z" fill="#1e2436"/>
+      <ellipse cx="102" cy="116" rx="5" ry="5.5" fill="#141824"/>
+      <ellipse cx="138" cy="116" rx="5" ry="5.5" fill="#141824"/>
+      <path d="M106 138c8 5 20 5 28 0" fill="none" stroke="#9e5a5a" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M76 196c8-24 26-34 44-34s36 10 44 34" fill="#3b82f6"/>
+    </svg>`
+  );
+
+export const EDGE_VOICE_PRESETS: Record<EdgeVoicePreset, { label: string; gender: 'female' | 'male' }> = {
+  'swara-sweet': { label: 'Swara — Sweet Hinglish / Hindi Female (Neural)', gender: 'female' },
+  'neerja-warm': { label: 'Neerja — Warm Indian English Female (Neural)', gender: 'female' },
+  'jenny-energetic': { label: 'Jenny — Energetic Female (Neural)', gender: 'female' },
+  'aria-calm': { label: 'Aria — Calm Jarvis Female (Neural)', gender: 'female' },
+  'madhur-warm': { label: 'Madhur — Warm Hinglish / Hindi Male (Neural)', gender: 'male' },
+  'prabhat-calm': { label: 'Prabhat — Indian English Male (Neural)', gender: 'male' },
+  'guy-energetic': { label: 'Guy — Energetic Male (Neural)', gender: 'male' },
+  'ryan-jarvis': { label: 'Ryan — Jarvis British Male (Neural)', gender: 'male' },
 };
 
 export const PERSONA_PRESETS: Record<
@@ -106,6 +130,7 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   baseUrl: PROVIDER_DEFAULTS.gemini.baseUrl,
   model: PROVIDER_DEFAULTS.gemini.model,
   companionName: 'Sathi',
+  gender: 'female',
   personaId: 'gf-jarvis',
   moodWarmth: 0.75,
   systemPrompt: PERSONA_PRESETS['gf-jarvis'].prompt,

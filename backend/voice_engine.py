@@ -9,6 +9,10 @@ VOICE_PRESETS = {
     "neerja-warm": {"voice": "en-IN-NeerjaNeural", "rate": "+2%", "pitch": "+2Hz", "label": "Neerja (Warm Indian English Female)"},
     "jenny-energetic": {"voice": "en-US-JennyNeural", "rate": "+6%", "pitch": "+3Hz", "label": "Jenny (Energetic Female)"},
     "aria-calm": {"voice": "en-US-AriaNeural", "rate": "-2%", "pitch": "+0Hz", "label": "Aria (Calm Jarvis Female)"},
+    "madhur-warm": {"voice": "hi-IN-MadhurNeural", "rate": "+2%", "pitch": "-2Hz", "label": "Madhur (Warm Hinglish/Hindi Male)"},
+    "prabhat-calm": {"voice": "en-IN-PrabhatNeural", "rate": "+0%", "pitch": "-2Hz", "label": "Prabhat (Indian English Male)"},
+    "guy-energetic": {"voice": "en-US-GuyNeural", "rate": "+3%", "pitch": "-1Hz", "label": "Guy (Energetic Male)"},
+    "ryan-jarvis": {"voice": "en-GB-RyanNeural", "rate": "-2%", "pitch": "-4Hz", "label": "Ryan (Jarvis British Male)"},
 }
 
 VOICE_SAMPLE_PATH = DATA_DIR / "voice_sample.wav"

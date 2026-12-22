@@ -57,7 +57,12 @@ export function App() {
   const [dreaming, setDreaming] = useState(false);
   const [emotion, setEmotion] = useState<EmotionState>('caring');
   const [showHud, setShowHud] = useState(true);
-  const [taskProgress, setTaskProgress] = useState<{ label: string; pct: number } | null>(null);
+  const [taskProgress, setTaskProgress] = useState<{
+    label: string;
+    pct: number;
+    logs: string[];
+    done?: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
@@ -131,7 +136,11 @@ export function App() {
     const history = [...messages, userMsg];
     setMessages([...history, assistantMsg]);
     setStreaming(true);
-    setTaskProgress({ label: 'Thinking & streaming reply...', pct: 35 });
+    setTaskProgress({
+      label: 'Thinking & drafting...',
+      pct: 30,
+      logs: [`Prompt: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`],
+    });
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -163,8 +172,21 @@ export function App() {
         enrichedSystemPrompt
       );
 
-      setTaskProgress({ label: 'Running selected tools...', pct: 75 });
-      const toolResult = await processAssistantTools(rawReply, config);
+      setTaskProgress((prev) => ({
+        label: 'Selecting & running tools...',
+        pct: 65,
+        logs: [...(prev?.logs || []), 'Analyzing intent & executing tools...'],
+      }));
+      const toolResult = await processAssistantTools(
+        rawReply,
+        config,
+        (label, pct, detail) =>
+          setTaskProgress((prev) => ({
+            label,
+            pct,
+            logs: detail ? [...(prev?.logs || []).slice(-4), detail] : prev?.logs || [],
+          }))
+      );
       if (toolResult.emotion) {
         setEmotion(toolResult.emotion);
       }
@@ -203,18 +225,30 @@ export function App() {
       );
 
       if (config.voice.enabled && toolResult.cleanedText) {
-        setTaskProgress({ label: 'Speaking reply...', pct: 92 });
+        setTaskProgress((prev) => ({
+          label: 'Speaking reply...',
+          pct: 92,
+          logs: prev?.logs || [],
+        }));
         await speakText(
           toolResult.cleanedText,
           config,
           () => setSpeaking(true),
           () => {
             setSpeaking(false);
-            setTaskProgress(null);
+            setTaskProgress((prev) =>
+              prev && prev.logs.length > 1
+                ? { ...prev, label: 'Work complete', pct: 100, done: true }
+                : null
+            );
           }
         );
       } else {
-        setTaskProgress(null);
+        setTaskProgress((prev) =>
+          prev && prev.logs.length > 1
+            ? { ...prev, label: 'Work complete', pct: 100, done: true }
+            : null
+        );
       }
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
@@ -352,7 +386,11 @@ export function App() {
           }}
           onDreamConsolidate={() => {
             setDreaming(true);
-            setTaskProgress({ label: 'Dream cycle: consolidating memories...', pct: 65 });
+            setTaskProgress({
+              label: 'Dream cycle: consolidating memories...',
+              pct: 65,
+              logs: ['Scanning episodic memories & updating SQLite store...'],
+            });
             setTimeout(() => {
               setDreaming(false);
               setTaskProgress(null);
@@ -364,13 +402,24 @@ export function App() {
       {taskProgress && (
         <div className="progress-mini-win" role="status" aria-live="polite">
           <div className="progress-mini-head">
-            <span className="progress-dot" />
+            <span className={`progress-dot ${taskProgress.done ? 'done' : ''}`} />
             <span>{taskProgress.label}</span>
             <span className="progress-pct">{taskProgress.pct}%</span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setTaskProgress(null)}
+              aria-label="Close progress window"
+            >
+              ×
+            </button>
           </div>
           <div className="progress-track">
             <div className="progress-fill" style={{ width: `${taskProgress.pct}%` }} />
           </div>
+          {taskProgress.logs.length > 0 && (
+            <pre className="progress-log">{taskProgress.logs.join('\n')}</pre>
+          )}
         </div>
       )}
 

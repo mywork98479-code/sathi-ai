@@ -10,6 +10,7 @@ import {
   Mic,
 } from 'lucide-react';
 import {
+  CompanionGender,
   EdgeVoicePreset,
   PersonaId,
   ProviderConfig,
@@ -17,6 +18,7 @@ import {
 } from '../types';
 import {
   DEFAULT_AVATAR_SVG,
+  DEFAULT_MALE_AVATAR_SVG,
   EDGE_VOICE_PRESETS,
   PERSONA_PRESETS,
   PROVIDER_DEFAULTS,
@@ -191,7 +193,10 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                     onClick={() =>
                       setDraft((prev) => ({
                         ...prev,
-                        avatarDataUrl: DEFAULT_AVATAR_SVG,
+                        avatarDataUrl:
+                          prev.gender === 'male'
+                            ? DEFAULT_MALE_AVATAR_SVG
+                            : DEFAULT_AVATAR_SVG,
                       }))
                     }
                   >
@@ -214,6 +219,38 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                       setDraft({ ...draft, companionName: e.target.value })
                     }
                   />
+                </div>
+                <div className="field">
+                  <label htmlFor="companion-gender">Voice &amp; Avatar Gender</label>
+                  <select
+                    id="companion-gender"
+                    value={draft.gender}
+                    onChange={(e) => {
+                      const g = e.target.value as CompanionGender;
+                      const nextPreset: EdgeVoicePreset =
+                        g === 'male' ? 'madhur-warm' : 'swara-sweet';
+                      const isUsingDefaultAvatar =
+                        draft.avatarDataUrl === DEFAULT_AVATAR_SVG ||
+                        draft.avatarDataUrl === DEFAULT_MALE_AVATAR_SVG;
+                      setDraft({
+                        ...draft,
+                        gender: g,
+                        avatarDataUrl: isUsingDefaultAvatar
+                          ? g === 'male'
+                            ? DEFAULT_MALE_AVATAR_SVG
+                            : DEFAULT_AVATAR_SVG
+                          : draft.avatarDataUrl,
+                        voice: {
+                          ...draft.voice,
+                          edgePreset: nextPreset,
+                          openaiVoice: g === 'male' ? 'onyx' : 'nova',
+                        },
+                      });
+                    }}
+                  >
+                    <option value="female">Female (Sathi GF / Assistant)</option>
+                    <option value="male">Male (Jarvis / Male Companion)</option>
+                  </select>
                 </div>
                 <div className="field">
                   <label htmlFor="persona-select">Personality Preset</label>
@@ -350,7 +387,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
 
               {draft.voice.ttsMode === 'edge' && (
                 <div className="field">
-                  <label htmlFor="edge-preset">Neural Female Preset</label>
+                  <label htmlFor="edge-preset">Neural Voice Preset ({draft.gender})</label>
                   <select
                     id="edge-preset"
                     value={draft.voice.edgePreset}
@@ -367,7 +404,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                     {(Object.keys(EDGE_VOICE_PRESETS) as EdgeVoicePreset[]).map(
                       (id) => (
                         <option key={id} value={id}>
-                          {EDGE_VOICE_PRESETS[id]}
+                          {EDGE_VOICE_PRESETS[id].label}
                         </option>
                       )
                     )}
@@ -416,6 +453,8 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   >
                     <option value="nova">Nova (Warm Female)</option>
                     <option value="shimmer">Shimmer (Expressive Female)</option>
+                    <option value="onyx">Onyx (Deep Jarvis Male)</option>
+                    <option value="echo">Echo (Warm Male)</option>
                     <option value="alloy">Alloy</option>
                   </select>
                 </div>

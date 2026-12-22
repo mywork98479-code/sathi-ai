@@ -91,7 +91,8 @@ export interface ToolExecutionResult {
 
 export async function processAssistantTools(
   rawText: string,
-  config: ProviderConfig
+  config: ProviderConfig,
+  onProgress?: (label: string, pct: number, detail?: string) => void
 ): Promise<ToolExecutionResult> {
   const usedLabels: string[] = [];
   const newMemories: string[] = [];
@@ -168,6 +169,7 @@ export async function processAssistantTools(
       const nameMatch = attrs.match(/name="([^"]+)"/);
       const appName = nameMatch?.[1]?.trim() || val;
       const template = tplMatch?.[1]?.trim() || 'html-tailwind';
+      onProgress?.(`Coding ${template} app: ${appName}`, 78, `Scaffolding files in workspace/${appName}...`);
       try {
         const res = await fetch('/api/coding/scaffold', {
           method: 'POST',
@@ -176,7 +178,10 @@ export async function processAssistantTools(
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Built ${template} app: ${appName}` : `Build failed`);
-        if (data.app_dir) extraOutput.push(`App created at: ${data.app_dir}`);
+        if (data.app_dir) {
+          extraOutput.push(`App created at: ${data.app_dir}`);
+          onProgress?.(`App ready: ${appName}`, 95, `Saved at ${data.app_dir}`);
+        }
       } catch {
         // ignore
       }
@@ -184,6 +189,11 @@ export async function processAssistantTools(
       const eng = attrs.match(/engine="([^"]+)"/)?.[1]?.trim() || 'hyperframes';
       const title = attrs.match(/title="([^"]+)"/)?.[1]?.trim() || 'sathi-video';
       const topic = attrs.match(/topic="([^"]+)"/)?.[1]?.trim() || title;
+      onProgress?.(
+        `Video (${eng}): Scripting & Editing`,
+        70,
+        `[Script] Topic: "${topic}"\n[Editor] Preparing ${eng} timeline & scenes...`
+      );
       try {
         const res = await fetch('/api/video/scaffold', {
           method: 'POST',
@@ -192,7 +202,14 @@ export async function processAssistantTools(
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Created ${eng} video: ${title}` : `Video scaffold failed`);
-        if (data.project_dir) extraOutput.push(`Video project: ${data.project_dir}\nRender: ${data.render_cmd}`);
+        if (data.project_dir) {
+          extraOutput.push(`Video project: ${data.project_dir}\nRender: ${data.render_cmd}`);
+          onProgress?.(
+            `Video (${eng}) ready`,
+            96,
+            `[Output] ${data.project_dir}\n[Render] ${data.render_cmd}`
+          );
+        }
       } catch {
         // ignore
       }
