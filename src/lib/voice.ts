@@ -3,8 +3,18 @@ import { ProviderConfig, VoiceConfig } from '../types';
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentTtsAbort: AbortController | null = null;
+let ttsQueue: Array<{
+  text: string;
+  config: ProviderConfig;
+  onFirstAudioMs?: (ms: number) => void;
+  onPlayStart?: (ms: number) => void;
+}> = [];
+let ttsPlaying = false;
+let queueCallbacks: { onStart?: () => void; onEnd?: () => void } = {};
 
 export function stopSpeaking(): void {
+  ttsQueue = [];
+  ttsPlaying = false;
   if (currentTtsAbort) {
     currentTtsAbort.abort();
     currentTtsAbort = null;
@@ -17,6 +27,48 @@ export function stopSpeaking(): void {
     currentAudio.src = '';
     currentAudio = null;
   }
+  queueCallbacks.onEnd?.();
+}
+
+export function enqueueSpeech(
+  sentence: string,
+  config: ProviderConfig,
+  onStart?: () => void,
+  onEnd?: () => void,
+  onFirstAudioMs?: (ms: number) => void,
+  onPlayStart?: (ms: number) => void
+): void {
+  const clean = sentence.replace(/\[TOOL:[^\]]+\]/g, '').replace(/\[EMOTION:[^\]]+\]/gi, '').trim();
+  if (!clean || !config.voice.enabled) return;
+  queueCallbacks = { onStart, onEnd };
+  ttsQueue.push({ text: clean, config, onFirstAudioMs, onPlayStart });
+  if (!ttsPlaying) {
+    void drainTtsQueue();
+  }
+}
+
+async function drainTtsQueue(): Promise<void> {
+  if (ttsPlaying) return;
+  ttsPlaying = true;
+  while (ttsQueue.length > 0) {
+    const item = ttsQueue.shift();
+    if (!item) break;
+    const t0 = performance.now();
+    await new Promise<void>((resolve) => {
+      void speakText(
+        item.text,
+        item.config,
+        () => {
+          item.onPlayStart?.(Math.round(performance.now() - t0));
+          queueCallbacks.onStart?.();
+        },
+        () => resolve(),
+        (firstMs) => item.onFirstAudioMs?.(firstMs)
+      );
+    });
+  }
+  ttsPlaying = false;
+  queueCallbacks.onEnd?.();
 }
 
 export function pickPreferredFemaleVoice(
@@ -63,7 +115,8 @@ export async function speakText(
   text: string,
   config: ProviderConfig,
   onStart?: () => void,
-  onEnd?: () => void
+  onEnd?: () => void,
+  onFirstAudioMs?: (ms: number) => void
 ): Promise<void> {
   const clean = text.replace(/\[TOOL:[^\]]+\]/g, '').trim();
   if (!clean || !config.voice.enabled) {
@@ -71,14 +124,13 @@ export async function speakText(
     return;
   }
 
-  stopSpeaking();
-
-  // Primary: Edge-TTS Neural Female Voices (free) or OpenAI TTS
+  // Primary: Edge-TTS Neural Voices (free) or OpenAI TTS
   if (
     config.voice.ttsMode === 'edge' ||
     (config.voice.ttsMode === 'openai' && config.apiKey.trim())
   ) {
     try {
+      const tReq = performance.now();
       currentTtsAbort = new AbortController();
       const res = await apiFetch('/api/tts', {
         method: 'POST',
@@ -95,6 +147,7 @@ export async function speakText(
       });
       if (res.ok) {
         const blob = await res.blob();
+        onFirstAudioMs?.(Math.round(performance.now() - tReq));
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
         audio.playbackRate = config.voice.rate;
@@ -114,7 +167,11 @@ export async function speakText(
         return;
       }
     } catch {
-      // Fallback gracefully to browser TTS
+      // Fallback gracefully to browser TTS unless aborted
+      if (currentTtsAbort?.signal.aborted) {
+        onEnd?.();
+        return;
+      }
     }
   }
 

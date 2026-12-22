@@ -20,14 +20,15 @@ export function buildCompanionSystemPrompt(
     `Current local date & time: ${new Date().toLocaleString()}.`,
   ];
 
-  if (memories.length > 0) {
+  const activeMemories = memories.slice(0, 8);
+  if (activeMemories.length > 0) {
     parts.push(
       'Long-term memories about the user:\n' +
-        memories.map((m) => `- ${m.fact}`).join('\n')
+        activeMemories.map((m) => `- ${m.fact}`).join('\n')
     );
   }
 
-  const openReminders = reminders.filter((r) => !r.done);
+  const openReminders = reminders.filter((r) => !r.done).slice(0, 6);
   if (openReminders.length > 0) {
     parts.push(
       'Active user reminders:\n' +

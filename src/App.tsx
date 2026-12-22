@@ -35,6 +35,7 @@ import {
   processAssistantTools,
 } from './lib/tools';
 import {
+  enqueueSpeech,
   isSpeechRecognitionSupported,
   speakText,
   SpeechRecognizerHandle,
@@ -83,6 +84,12 @@ export function App() {
   );
   const [pendingTools, setPendingTools] = useState<PendingToolCall[]>([]);
   const [lastPrompt, setLastPrompt] = useState<string>('');
+  const [latencyStats, setLatencyStats] = useState<{
+    sttMs?: number;
+    ttftMs?: number;
+    ttsMs?: number;
+    playMs?: number;
+  }>({});
   const sessionAllowRef = useRef<Set<string>>(new Set());
   const micToggleRef = useRef<() => void>(() => {});
 
@@ -193,6 +200,9 @@ export function App() {
     abortRef.current = controller;
 
     let rawReply = '';
+    let spokenCursor = 0;
+    const tChatStart = performance.now();
+    let gotFirstToken = false;
     const enrichedSystemPrompt = buildCompanionSystemPrompt(
       config,
       memories,
@@ -236,10 +246,18 @@ export function App() {
         return;
       }
 
+      // Cap context to last 8 turns to keep TTFT low
+      const recentTurns = history.slice(-8).map((m) => ({ role: m.role, content: m.content }));
       await streamChat(
         config,
-        history.map((m) => ({ role: m.role, content: m.content })),
+        recentTurns,
         (token) => {
+          if (!gotFirstToken) {
+            gotFirstToken = true;
+            const ttft = Math.round(performance.now() - tChatStart);
+            setLatencyStats((s) => ({ ...s, ttftMs: ttft }));
+            console.info(`[Sathi Latency] LLM TTFT: ${ttft}ms`);
+          }
           rawReply += token;
           const display = rawReply
             .replace(/\[TOOL:[^\]]*\]?/g, '')
@@ -250,6 +268,31 @@ export function App() {
               m.id === assistantId ? { ...m, content: display } : m
             )
           );
+
+          // Sentence-level streaming TTS queue
+          if (config.voice.enabled && display.length > spokenCursor) {
+            const unspoken = display.slice(spokenCursor);
+            const boundary = unspoken.search(/([.!?।\n]|(?:\S+\s+){10,})/);
+            if (boundary !== -1) {
+              const endIdx = unspoken.search(/[.!?।\n]/);
+              const cut = endIdx !== -1 ? endIdx + 1 : unspoken.length;
+              const clause = unspoken.slice(0, cut).trim();
+              if (clause.length >= 4) {
+                spokenCursor += cut;
+                enqueueSpeech(
+                  clause,
+                  config,
+                  () => setSpeaking(true),
+                  () => {
+                    setSpeaking(false);
+                    if (callMode) setTimeout(() => micToggleRef.current(), 250);
+                  },
+                  (ttsMs) => setLatencyStats((s) => ({ ...s, ttsMs })),
+                  (playMs) => setLatencyStats((s) => ({ ...s, playMs }))
+                );
+              }
+            }
+          }
         },
         controller.signal,
         enrichedSystemPrompt
@@ -312,25 +355,25 @@ export function App() {
       );
 
       if (config.voice.enabled && toolResult.cleanedText) {
-        setTaskProgress((prev) => ({
-          label: 'Speaking reply...',
-          pct: 92,
-          logs: prev?.logs || [],
-        }));
-        await speakText(
-          toolResult.cleanedText,
-          config,
-          () => setSpeaking(true),
-          () => {
-            setSpeaking(false);
-            setTaskProgress((prev) =>
-              prev && prev.logs.length > 1
-                ? { ...prev, label: 'Work complete', pct: 100, done: true }
-                : null
-            );
-            if (callMode) setTimeout(() => micToggleRef.current(), 250);
-          }
-        );
+        const remaining = toolResult.cleanedText.slice(spokenCursor).trim();
+        if (remaining) {
+          enqueueSpeech(
+            remaining,
+            config,
+            () => setSpeaking(true),
+            () => {
+              setSpeaking(false);
+              setTaskProgress((prev) =>
+                prev && prev.logs.length > 1
+                  ? { ...prev, label: 'Work complete', pct: 100, done: true }
+                  : null
+              );
+              if (callMode) setTimeout(() => micToggleRef.current(), 250);
+            },
+            (ttsMs) => setLatencyStats((s) => ({ ...s, ttsMs })),
+            (playMs) => setLatencyStats((s) => ({ ...s, playMs }))
+          );
+        }
       } else {
         setTaskProgress((prev) =>
           prev && prev.logs.length > 1
@@ -365,10 +408,14 @@ export function App() {
     setError(null);
     setListening(true);
 
+    const tMicStart = performance.now();
     recRef.current = startListening(
       config.voice,
       (interim) => setInput(interim),
       (finalTranscript) => {
+        const sttMs = Math.round(performance.now() - tMicStart);
+        setLatencyStats((s) => ({ ...s, sttMs }));
+        console.info(`[Sathi Latency] STT: ${sttMs}ms`);
         setInput('');
         handleSend(finalTranscript);
       },
@@ -465,7 +512,13 @@ export function App() {
           {isOnline ? 'Online' : 'Offline'} · Backend:{' '}
           {backendOk === null ? '...' : backendOk ? 'Healthy' : 'Unavailable'}
         </span>
-        <span>Shortcut: Alt+M (Mic)</span>
+        <span>
+          {latencyStats.ttftMs != null
+            ? `TTFT:${latencyStats.ttftMs}ms`
+            : 'Alt+M (Mic)'}
+          {latencyStats.ttsMs != null ? ` · TTS:${latencyStats.ttsMs}ms` : ''}
+          {latencyStats.sttMs != null ? ` · STT:${latencyStats.sttMs}ms` : ''}
+        </span>
       </div>
 
       {showHud && (
