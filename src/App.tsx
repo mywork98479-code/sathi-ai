@@ -36,6 +36,7 @@ import {
 import { SettingsModal } from './components/SettingsModal';
 import { AvatarStage } from './components/AvatarStage';
 import { MemoryPanel } from './components/MemoryPanel';
+import { LunaHarnessDrawer } from './components/LunaHarnessDrawer';
 
 const STARTERS = [
   'Hey Sathi! Aaj mera mood thoda off hai, kuch sweet aur motivating bolo.',
@@ -53,6 +54,8 @@ export function App() {
   const [streaming, setStreaming] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
+  const [dreaming, setDreaming] = useState(false);
+  const [showHud, setShowHud] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
@@ -73,6 +76,16 @@ export function App() {
   useEffect(() => {
     saveReminders(reminders);
   }, [reminders]);
+
+  useEffect(() => {
+    fetch('/api/avatar/current')
+      .then((res) => {
+        if (res.ok) {
+          setConfig((prev) => ({ ...prev, avatarDataUrl: '/api/avatar/current' }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSaveConfig = (next: ProviderConfig) => {
     setConfig(next);
@@ -234,6 +247,7 @@ export function App() {
           speaking={speaking}
           listening={listening}
           thinking={streaming}
+          dreaming={dreaming}
           personaLabel={PERSONA_PRESETS[config.personaId]?.label || 'Custom'}
           onStopSpeaking={() => {
             stopSpeaking();
@@ -242,6 +256,13 @@ export function App() {
         />
 
         <div className="topbar-actions">
+          <button
+            className={`btn small ${showHud ? 'primary' : 'secondary'}`}
+            onClick={() => setShowHud((v) => !v)}
+            title="Toggle Luna HUD"
+          >
+            HUD
+          </button>
           <button
             className="btn secondary small"
             onClick={() =>
@@ -284,6 +305,37 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {showHud && (
+        <LunaHarnessDrawer
+          memoriesCount={memories.length}
+          remindersCount={reminders.filter((r) => !r.done).length}
+          speaking={speaking}
+          listening={listening}
+          dreaming={dreaming}
+          warmth={config.moodWarmth}
+          onWarmthChange={(v) => handleSaveConfig({ ...config, moodWarmth: v })}
+          onToggleMic={handleToggleMic}
+          onSpeakSample={() =>
+            speakText(
+              `Hey! Main ${config.companionName || 'Sathi'} hoon. Bolo aaj kya kaam karna hai?`,
+              config,
+              () => setSpeaking(true),
+              () => setSpeaking(false)
+            )
+          }
+          onBargeIn={() => {
+            stopSpeaking();
+            setSpeaking(false);
+            handleToggleMic();
+          }}
+          onDreamConsolidate={() => {
+            setDreaming(true);
+            setTimeout(() => setDreaming(false), 2000);
+          }}
+          onMcpResult={(msg) => setError(msg)}
+        />
+      )}
 
       <main className="chat-area">
         {messages.length === 0 ? (

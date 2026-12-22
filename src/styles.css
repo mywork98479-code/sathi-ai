@@ -709,3 +709,74 @@ body,
 .avatar-ring {
   -webkit-app-region: no-drag;
 }
+
+
+/* Luna HUD Drawer & MCP Approval Banner */
+.avatar-canvas {
+  display: block;
+  width: 46px;
+  height: 46px;
+}
+
+.luna-drawer {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(18, 22, 36, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.luna-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.luna-controls,
+.luna-mcp-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.luna-counters {
+  display: flex;
+  gap: 10px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.luna-slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.luna-slider input[type='range'] {
+  width: 84px;
+  accent-color: var(--accent);
+}
+
+.approval-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  font-size: 0.82rem;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 6px;
+}
