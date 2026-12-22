@@ -111,6 +111,16 @@ export interface ToolExecutionResult {
   pendingApprovals: PendingToolCall[];
 }
 
+async function issueApprovalToken(tool: string, args: Record<string, unknown>): Promise<string> {
+  const res = await apiFetch('/api/approvals/issue', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tool, args, scope: 'once' }),
+  });
+  const data = await res.json();
+  return data.approval_token || '';
+}
+
 export async function processAssistantTools(
   rawText: string,
   config: ProviderConfig,
@@ -224,10 +234,11 @@ export async function processAssistantTools(
       const template = tplMatch?.[1]?.trim() || 'html-tailwind';
       onProgress?.(`Coding ${template} app: ${appName}`, 78, `Scaffolding files in workspace/${appName}...`);
       try {
+        const approval_token = await issueApprovalToken('scaffold_app', { name: appName, template });
         const res = await apiFetch('/api/coding/scaffold', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: appName, template, approved: true }),
+          body: JSON.stringify({ name: appName, template, approval_token }),
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Built ${template} app: ${appName}` : `Build failed`);
@@ -248,10 +259,11 @@ export async function processAssistantTools(
         `[Script] Topic: "${topic}"\n[Editor] Preparing ${eng} timeline & scenes...`
       );
       try {
+        const approval_token = await issueApprovalToken('create_video', { engine: eng, title, topic });
         const res = await apiFetch('/api/video/scaffold', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ engine: eng, title, topic, approved: true }),
+          body: JSON.stringify({ engine: eng, title, topic, approval_token }),
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Created ${eng} video: ${title}` : `Video scaffold failed`);
@@ -276,10 +288,11 @@ export async function processAssistantTools(
       }
     } else if (tool === 'screen_capture' && config.tools.pcControl) {
       try {
+        const approval_token = await issueApprovalToken('screen_capture', {});
         const res = await apiFetch('/api/screen/capture', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ approved: true }),
+          body: JSON.stringify({ approval_token }),
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Captured screen` : `Screen capture failed`);

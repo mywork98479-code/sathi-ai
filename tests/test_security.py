@@ -61,3 +61,25 @@ def test_path_escape_and_secret_redaction_and_memory_toggle():
     assert toggle_memory_prompt(m["id"]) is True
     items = {x["id"]: x for x in list_memories()}
     assert items[m["id"]]["include_in_prompt"] is False
+
+
+def test_raw_approved_boolean_rejected_and_ssrf_blocked():
+    from backend.providers import build_provider_request
+
+    # Sending approved=True without an action-scoped approval_token MUST still be 403
+    r = client.post(
+        "/api/automation/shell",
+        json={"command": "echo bypass", "approved": True},
+        headers=AUTH,
+    )
+    assert r.status_code == 403
+
+    # /api/mcp/evaluate is honest (does not execute external MCP servers)
+    ev = client.post("/api/mcp/evaluate", json={"server": "fs", "tool": "read_file"}, headers=AUTH)
+    assert ev.status_code == 200
+    assert ev.json()["status"] == "policy_evaluated"
+    assert ev.json()["executed"] is False
+
+    # SSRF baseUrl validation
+    with pytest.raises(ValueError):
+        build_provider_request({"provider": "openai", "baseUrl": "http://169.254.169.254/latest"}, [])

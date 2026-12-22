@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .config import PORT, setup_logging
 from .activity_log import init_activity_table, list_activity, log_activity, undo_activity
 from .avatar_engine import delete_saved_avatar, get_saved_avatar_path, save_uploaded_avatar
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
@@ -46,9 +47,12 @@ from .voice_engine import (
 
 init_db()
 init_activity_table()
+setup_logging()
 
 API_TOKEN = os.getenv("SATHI_API_TOKEN") or secrets.token_urlsafe(32)
 ALLOWED_ORIGINS = {
+    f"http://127.0.0.1:{PORT}",
+    f"http://localhost:{PORT}",
     "http://127.0.0.1:3001",
     "http://localhost:3001",
     "http://localhost:5173",
@@ -63,6 +67,9 @@ mcp_guard = McpGuard(Path(__file__).resolve().parent.parent / "mcp_servers.json"
 
 @app.middleware("http")
 async def local_api_auth_middleware(request: Request, call_next):
+    host_hdr = (request.headers.get("host") or "").split(":")[0].lower()
+    if host_hdr and host_hdr not in ("127.0.0.1", "localhost", "testserver"):
+        return JSONResponse(status_code=403, content={"error": "Host not allowed"})
     path = request.url.path
     if path.startswith("/api/"):
         origin = request.headers.get("origin", "")
@@ -95,15 +102,20 @@ def _require_approval(server: str, tool: str, args: dict[str, Any], body: dict[s
         tool,
         args,
         approval_token=str(body.get("approval_token") or ""),
-        approved=bool(body.get("approved", False)),
+        approved=False,
     )
     if not guard.get("ok"):
         raise HTTPException(status_code=403, detail=guard)
 
 
+class ChatMsgModel(BaseModel):
+    role: str
+    content: str
+
+
 class ChatRequest(BaseModel):
     config: dict[str, Any]
-    messages: list[dict[str, str]]
+    messages: list[ChatMsgModel]
     systemPrompt: str = ""
 
 
@@ -161,14 +173,17 @@ def post_settings(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.post("/api/chat")
-async def chat_stream(req: ChatRequest) -> StreamingResponse:
+async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
     resolved_cfg = _resolve_provider_config(req.config)
+    capped_msgs = [{"role": m.role, "content": m.content[:8000]} for m in req.messages[-16:]]
 
     async def event_gen():
         try:
             async for token in stream_chat_completion(
-                resolved_cfg, req.messages, req.systemPrompt
+                resolved_cfg, capped_msgs, req.systemPrompt[:8000]
             ):
+                if await request.is_disconnected():
+                    break
                 yield f"data: {json.dumps({'type': 'token', 'text': token})}\n\n"
             yield f"data: {json.dumps({'type': 'done'})}\n\n"
         except Exception as exc:
@@ -388,14 +403,21 @@ def api_mcp_servers() -> dict[str, Any]:
     return mcp_guard.load_servers()
 
 
+@app.post("/api/mcp/evaluate")
 @app.post("/api/mcp/execute")
-def api_mcp_execute(body: dict[str, Any]) -> dict[str, Any]:
-    return mcp_guard.evaluate_tool_call(
-        str(body.get("server", "")),
-        str(body.get("tool", "")),
+def api_mcp_evaluate(body: dict[str, Any]) -> dict[str, Any]:
+    res = mcp_guard.verify_action(
+        str(body.get("server") or ""),
+        str(body.get("tool") or ""),
         dict(body.get("args") or {}),
-        bool(body.get("approved", False)),
+        approval_token=str(body.get("approval_token") or ""),
+        approved=False,
     )
+    if res.get("ok"):
+        res["status"] = "policy_evaluated"
+        res["executed"] = False
+        res["note"] = "Policy check passed; connect an external stdio/HTTP MCP server to execute."
+    return res
 
 
 @app.get("/api/activity")

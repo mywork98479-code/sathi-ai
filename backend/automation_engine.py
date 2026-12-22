@@ -74,7 +74,23 @@ def scaffold_app(app_name: str, template: str = "html-tailwind") -> dict[str, An
     return {"ok": True, "app_dir": str(app_dir), "template": template}
 
 
+DESTRUCTIVE_PATTERNS = (
+    "rm -rf",
+    "format ",
+    "del /s",
+    "rd /s",
+    "rmdir /s",
+    "shutdown",
+    "reg delete",
+    "diskpart",
+    " -enc ",
+)
+
+
 def run_approved_shell(command: str, cwd: str = "") -> dict[str, Any]:
+    low = command.lower()
+    if any(pat in low for pat in DESTRUCTIVE_PATTERNS):
+        return {"ok": False, "error": "Blocked potentially destructive shell pattern"}
     work_dir = safe_workspace_path(cwd) if cwd.strip() else WORKSPACE_DIR
     try:
         proc = subprocess.run(

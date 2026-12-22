@@ -1,16 +1,29 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, globalShortcut } = require('electron');
 const crypto = require('node:crypto');
+const net = require('node:net');
 const path = require('node:path');
-
-const SATHI_API_TOKEN = process.env.SATHI_API_TOKEN || crypto.randomBytes(24).toString('hex');
-process.env.SATHI_API_TOKEN = SATHI_API_TOKEN;
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 
+const SATHI_API_TOKEN = process.env.SATHI_API_TOKEN || crypto.randomBytes(24).toString('hex');
+process.env.SATHI_API_TOKEN = SATHI_API_TOKEN;
+
 let win = null;
 let tray = null;
 let serverProc = null;
+let serverPort = Number(process.env.PORT || 0);
+
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      srv.close(() => resolve(addr.port));
+    });
+    srv.on('error', reject);
+  });
+}
 
 function createOrbIcon() {
   const size = 16;
@@ -51,26 +64,24 @@ function waitForServer(url, retries = 45) {
   });
 }
 
-function startBackend() {
+function startBackend(port) {
   const rootDir = path.join(__dirname, '..');
   const venvPython = path.join(rootDir, '.venv', 'Scripts', 'python.exe');
   if (fs.existsSync(venvPython)) {
     serverProc = spawn(
       venvPython,
-      ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '3001'],
-      { cwd: rootDir, env: { ...process.env, SATHI_API_TOKEN }, stdio: 'ignore' }
+      ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(port)],
+      { cwd: rootDir, env: { ...process.env, SATHI_API_TOKEN, PORT: String(port) }, stdio: 'ignore' }
     );
-    return;
   }
-
-  const serverPath = path.join(rootDir, 'server', 'index.mjs');
-  serverProc = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: '3001' },
-    stdio: 'ignore',
-  });
 }
 
 async function createWindow() {
+  if (!serverPort) {
+    serverPort = await findFreePort();
+  }
+  startBackend(serverPort);
+
   const icon = createOrbIcon();
   const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
   const winW = 430;
@@ -96,8 +107,8 @@ async function createWindow() {
     },
   });
 
-  await waitForServer('http://127.0.0.1:3001/api/health');
-  await win.loadURL('http://127.0.0.1:3001');
+  await waitForServer(`http://127.0.0.1:${serverPort}/api/health`);
+  await win.loadURL(`http://127.0.0.1:${serverPort}`);
 
   win.on('close', (e) => {
     if (!app.isQuiting) {
@@ -110,7 +121,7 @@ async function createWindow() {
 function createTray() {
   const icon = createOrbIcon();
   tray = new Tray(icon);
-  tray.setToolTip('Sathi AI — Jarvis-Her');
+  tray.setToolTip('Sathi AI');
 
   const toggleWindow = () => {
     if (!win) return;
@@ -154,25 +165,36 @@ function createTray() {
   tray.on('click', toggleWindow);
 }
 
-app.whenReady().then(async () => {
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(['media', 'microphone', 'audioCapture'].includes(permission));
-  });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
-    return ['media', 'microphone', 'audioCapture'].includes(permission);
-  });
-  startBackend();
-  await createWindow();
-  createTray();
-  globalShortcut.register('CommandOrControl+Shift+Space', () => {
-    if (!win) return;
-    if (win.isVisible()) win.hide();
-    else {
-      win.show();
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (!win.isVisible()) win.show();
       win.focus();
     }
   });
-});
+
+  app.whenReady().then(async () => {
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(['media', 'microphone', 'audioCapture'].includes(permission));
+    });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+      return ['media', 'microphone', 'audioCapture'].includes(permission);
+    });
+    await createWindow();
+    createTray();
+    globalShortcut.register('CommandOrControl+Shift+Space', () => {
+      if (!win) return;
+      if (win.isVisible()) win.hide();
+      else {
+        win.show();
+        win.focus();
+      }
+    });
+  });
+}
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();

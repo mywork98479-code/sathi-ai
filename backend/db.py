@@ -5,8 +5,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-DATA_DIR = Path(__file__).resolve().parent.parent / ".data"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+from .config import DATA_DIR
+
 DB_PATH = DATA_DIR / "sathi.db"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 

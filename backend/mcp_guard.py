@@ -86,10 +86,6 @@ class McpGuard:
                     del self._one_time_tokens[approval_token]
                     return {"ok": True, "status": "token_approved", "requires_approval": True}
 
-        if approved and not approval_token:
-            # Explicit direct unit-test/admin flag only when token not used
-            return {"ok": True, "status": "explicit_approved", "requires_approval": True}
-
         return {
             "ok": False,
             "status": "approval_required",

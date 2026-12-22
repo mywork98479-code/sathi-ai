@@ -1,6 +1,6 @@
 import json
 from typing import Any, AsyncIterator
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 import httpx
 
 DEFAULT_MODELS = {
@@ -16,12 +16,25 @@ DEFAULT_BASE_URLS = {
 }
 
 
+def validate_base_url(provider: str, url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if provider == "ollama":
+        if parsed.scheme not in ("http", "https") or host not in ("localhost", "127.0.0.1"):
+            raise ValueError("Ollama baseUrl must be localhost or 127.0.0.1")
+        return url
+    if parsed.scheme != "https" or not host or host in ("localhost", "127.0.0.1", "169.254.169.254"):
+        raise ValueError(f"Unsafe or non-HTTPS baseUrl for {provider}")
+    return url
+
+
 def build_provider_request(
     config: dict[str, Any], messages: list[dict[str, str]], system_prompt: str = ""
 ) -> dict[str, Any]:
     provider = config.get("provider", "gemini")
     model = (config.get("model") or DEFAULT_MODELS.get(provider, "")).strip()
-    base_url = (config.get("baseUrl") or DEFAULT_BASE_URLS.get(provider, "")).rstrip("/")
+    raw_base = (config.get("baseUrl") or DEFAULT_BASE_URLS.get(provider, "")).rstrip("/")
+    base_url = validate_base_url(provider, raw_base)
     api_key = (config.get("apiKey") or "").strip()
 
     if provider == "openai":

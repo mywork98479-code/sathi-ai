@@ -9,6 +9,7 @@
     "dev:client": "vite",
     "dev:server": ".\\.venv\\Scripts\\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 3001 --reload",
     "build": "vite build",
+    "typecheck": "tsc --noEmit",
     "desktop": "npm run build && electron .",
     "preview": "vite preview",
     "test": ".\\.venv\\Scripts\\python.exe -m pytest tests/"
