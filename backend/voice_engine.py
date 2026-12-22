@@ -61,6 +61,14 @@ def save_voice_sample(raw_bytes: bytes, ext: str = ".wav") -> Path:
     return target
 
 
+def delete_voice_sample() -> bool:
+    removed = False
+    for p in DATA_DIR.glob("voice_sample*"):
+        p.unlink(missing_ok=True)
+        removed = True
+    return removed
+
+
 def transcribe_audio_if_available(audio_path: Path, language: str = "en") -> dict:
     """
     Optional faster-whisper local STT hook.

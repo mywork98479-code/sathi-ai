@@ -1,21 +1,28 @@
-# Sathi AI (Jarvis-Her)
+# Sathi AI
 
-> A customizable, local-first, voice-first AI companion with one-click Photo-to-Avatar, Neural Female Voices, Editable SQLite Memory, and Jarvis PC/MCP Tools — built for **Hinglish & English**.
+> A customizable, voice-first AI companion with user-created avatars, editable memory, and optional assistant tools — built for **Hinglish & English**.
 
-<!-- Demo GIF placeholder: record a 15-20s clip showing photo upload -> live talking avatar -->
-![Sathi AI Demo](./docs/demo-placeholder.gif)
+## Demo & Workflow Walkthrough
+
+1. **Floating Desktop Widget:** Transparent, always-on-top Electron window (`Ctrl+Shift+Space` to show/hide, `Alt+M` for Push-to-Talk mic, right-click tray icon to mute/unmute).
+2. **Safety-First Tool Approval & Undo:** Low-risk actions (`open_app`, `web_search`) run smoothly; high-risk actions (`scaffold_app`, `create_video`, `screen_capture`, `shell`, `delete_file`, `send_email`) require explicit **Allow Once / Allow for Session / Deny** confirmation and are recorded in the **Activity Log & Undo** panel.
+3. **Full Privacy & Memory Control:** View, edit, pause, or wipe all SQLite memories, and delete uploaded photos or voice samples anytime in Settings.
+
+## Prerequisites & Supported Versions
+
+- **OS:** Windows 10 / Windows 11 (x64)
+- **Python:** 3.10+ (tested on Python 3.12.10)
+- **Node.js:** 20+ (tested on Node.js 26.15.1)
+- **Optional Local LLM:** [Ollama](https://ollama.com) (`ollama pull llama3.2`) for zero-key offline usage
+- **Optional Video/GPU:** `ffmpeg` on `PATH` for MP4 rendering; NVIDIA CUDA GPU for MuseTalk
 
 ## Features
 
-- **AuraOS / Jarvis-Her Floating Widget:** Transparent, glassmorphic, always-on-top Electron desktop widget with drag-to-move and Windows System Tray icon.
-- **One-Click Photo → Live Avatar:** Upload any PNG/JPG/WEBP photo in Settings; renders idle breathing/glow + talking waveform, with an optional **LivePortrait / MuseTalk** GPU hook.
-- **Realistic Expressive Female Voice + Barge-in:**
-  - Free **Edge-TTS Neural Voices** (`Swara` Hinglish/Hindi, `Neerja` Indian English, `Jenny`, `Aria`)
-  - Optional **OpenAI TTS (`nova`/`shimmer`)** & 5–10s custom voice sample upload
-  - **Barge-in:** Tap mic or avatar while Sathi is speaking to interrupt immediately.
-- **Multi-Provider AI Brain:** Google Gemini (`gemini-3.5-flash-lite`), OpenAI (`gpt-4o-mini`), or 100% offline **Ollama** (`llama3.2`).
-- **Editable SQLite Memory & Personas:** Presets (`Caring AI GF + Jarvis`, `Jarvis Productivity`, `Funny Bestie`, `Custom`) + Mood/Warmth Slider + full Memory & Reminders CRUD UI.
-- **Jarvis PC & Web Tools:** Open local apps (`notepad`, `calc`, `explorer`, `chrome`, `vscode`, `spotify`), search local files, DuckDuckGo web search, and open URLs.
+- **Voice-First Companion (Male & Female):** Free **Edge-TTS Neural Voices** (`Swara`, `Neerja`, `Jenny`, `Aria`, `Madhur`, `Prabhat`, `Guy`, `Ryan`), optional OpenAI TTS, MediaRecorder + Whisper/Gemini/OpenAI STT, and instant **Barge-in** playback cancellation.
+- **Photo-to-Avatar:** Upload any PNG/JPG/WEBP photo in Settings (stored locally in `.data/avatar.*`) with animated breathing, blinking, emotion-colored aura rings, and optional MuseTalk GPU hook (`scripts/setup_musetalk.ps1`).
+- **Emotions & Personas:** 7 live emotions (`caring`, `happy`, `playful`, `excited`, `focused`, `empathy`, `neutral`), presets, and Mood/Warmth slider.
+- **Encrypted API Key Vault & Provider Status:** Windows DPAPI encrypted local vault (`vault.json`, gitignored, masked in UI, never logged) for Gemini, OpenAI, Anthropic, Groq, OpenRouter, ElevenLabs, or Ollama, with live Online/Offline & Backend Health status.
+- **Jarvis PC, Coding, Video & Screen Tools:** App launcher, file search, HTML/FastAPI/Node app scaffolder, HyperFrames/Remotion/Manim/MoneyPrinter video project creator, and Win32 DPI-aware screen agent.
 
 ## Architecture
 
@@ -23,20 +30,15 @@
 graph LR
   UI[Electron and React Sathi AI HUD] --> API[FastAPI Backend]
   API --> LLM[Gemini, OpenAI, or Ollama]
-  API --> VOICE[Edge-TTS and Whisper Hook]
+  API --> VOICE[Edge-TTS and Whisper STT]
   API --> AVATAR[Photo Avatar and MuseTalk Hook]
-  API --> DB[SQLite Memory and DPAPI Vault]
-  API --> TOOLS[Coding, Apps, and MCP Guard]
+  API --> DB[SQLite Memory, Activity Log, DPAPI Vault]
+  API --> TOOLS[Coding, Video, Screen, and MCP Guard]
 ```
 
-### Key Modules
+## Quickstart & API Key Setup
 
-- **Frontend (`src/` & `electron/`):** Transparent always-on-top Electron widget, Embodied Canvas (`AvatarStage.tsx`), Sathi AI Harness HUD (`SathiHarnessDrawer.tsx`), and Settings (`SettingsModal.tsx`).
-- **Backend (`backend/`):** FastAPI (`main.py`), multi-provider streaming (`providers.py`), Edge-TTS neural voice (`voice_engine.py`), Photo/LivePortrait/MuseTalk (`avatar_engine.py`), SQLite memory (`db.py`), Windows DPAPI encrypted vault (`vault.py`), MCP approval guard (`mcp_guard.py`), and coding/app scaffolder (`automation_engine.py`).
-
-## Quickstart
-
-```bash
+```powershell
 # 1. Install frontend & Electron dependencies
 npm install
 
@@ -44,15 +46,18 @@ npm install
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 
-# 3. Build & launch floating desktop widget
+# 3. Optional: copy .env.example to .env
+Copy-Item .env.example .env
+
+# 4. Build & launch desktop widget (or double-click Run-Sathi-AI.bat)
 npm run desktop
 ```
 
-Or on Windows, double-click **`Run-Sathi-AI.bat`**!
+To add an API key, open **Settings → AI Brain** (or store it in the encrypted DPAPI Vault) — keys are stored locally and never committed to git.
 
 ## Privacy & Consent Notice
 
-Sathi AI is local-first by design. When uploading photos or voice samples for avatars/voices, please only use media you own or have explicit consent to use.
+Sathi AI is local-first by design. Uploaded photos (`.data/avatar.*`) and voice samples (`.data/voice_sample.*`) remain on your PC and can be deleted anytime from Settings. Only upload media you own or have explicit consent to use.
 
 ## License
 

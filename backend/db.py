@@ -82,6 +82,13 @@ def delete_memory(mem_id: str) -> bool:
         return cur.rowcount > 0
 
 
+def wipe_all_memories() -> int:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM memories")
+        conn.commit()
+        return cur.rowcount
+
+
 def list_reminders() -> list[dict[str, Any]]:
     with get_conn() as conn:
         rows = conn.execute(

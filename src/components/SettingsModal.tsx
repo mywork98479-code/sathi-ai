@@ -190,20 +190,21 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   <button
                     type="button"
                     className="btn ghost small"
-                    onClick={() =>
+                    onClick={() => {
+                      fetch('/api/avatar/current', { method: 'DELETE' }).catch(() => {});
                       setDraft((prev) => ({
                         ...prev,
                         avatarDataUrl:
                           prev.gender === 'male'
                             ? DEFAULT_MALE_AVATAR_SVG
                             : DEFAULT_AVATAR_SVG,
-                      }))
-                    }
+                      }));
+                    }}
                   >
-                    <RotateCcw size={14} /> Reset Default
+                    <RotateCcw size={14} /> Delete / Reset Avatar
                   </button>
                   <p className="muted">
-                    Only upload photos you own or have consent to use.
+                    Stored locally in <code>.data/avatar.*</code>. Only upload photos you own or have consent to use.
                   </p>
                 </div>
               </div>
@@ -519,9 +520,31 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   />
                 </label>
                 {draft.voice.voiceSampleName && (
-                  <span className="muted">Saved: {draft.voice.voiceSampleName}</span>
+                  <>
+                    <span className="muted">Saved: {draft.voice.voiceSampleName}</span>
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      onClick={() => {
+                        fetch('/api/voice/sample', { method: 'DELETE' }).catch(() => {});
+                        setDraft((prev) => ({
+                          ...prev,
+                          voice: { ...prev.voice, voiceSampleName: '' },
+                        }));
+                      }}
+                    >
+                      Delete Sample
+                    </button>
+                  </>
                 )}
               </div>
+              <p className="muted">
+                STT runs locally via faster-whisper if installed, or via your chosen{' '}
+                {draft.provider === 'gemini' || draft.provider === 'openai'
+                  ? `${draft.provider} API key`
+                  : 'local provider'}
+                . Voice samples are stored locally in <code>.data/voice_sample.*</code>.
+              </p>
             </>
           )}
 

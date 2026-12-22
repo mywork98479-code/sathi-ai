@@ -10,6 +10,9 @@ import {
   Volume2,
   VolumeX,
   Brain,
+  History,
+  ShieldAlert,
+  RefreshCw,
 } from 'lucide-react';
 import { ChatMessage, EmotionState, MemoryItem, ProviderConfig, ReminderItem } from './types';
 import {
@@ -25,7 +28,11 @@ import {
   saveReminders,
 } from './lib/storage';
 import { streamChat } from './lib/chatStream';
-import { buildCompanionSystemPrompt, processAssistantTools } from './lib/tools';
+import {
+  buildCompanionSystemPrompt,
+  PendingToolCall,
+  processAssistantTools,
+} from './lib/tools';
 import {
   isSpeechRecognitionSupported,
   speakText,
@@ -37,6 +44,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { AvatarStage } from './components/AvatarStage';
 import { MemoryPanel } from './components/MemoryPanel';
 import { SathiHarnessDrawer } from './components/SathiHarnessDrawer';
+import { ActivityPanel } from './components/ActivityPanel';
 
 const STARTERS = [
   'Hey Sathi! Aaj mera mood thoda off hai, kuch sweet aur motivating bolo.',
@@ -66,6 +74,14 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
+  const [showActivity, setShowActivity] = useState(false);
+  const [backendOk, setBackendOk] = useState<boolean | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [pendingTools, setPendingTools] = useState<PendingToolCall[]>([]);
+  const [lastPrompt, setLastPrompt] = useState<string>('');
+  const sessionAllowRef = useRef<Set<string>>(new Set());
 
   const abortRef = useRef<AbortController | null>(null);
   const recRef = useRef<SpeechRecognizerHandle | null>(null);
@@ -85,6 +101,9 @@ export function App() {
   }, [reminders]);
 
   useEffect(() => {
+    fetch('/api/health')
+      .then((r) => setBackendOk(r.ok))
+      .catch(() => setBackendOk(false));
     fetch('/api/avatar/current')
       .then((res) => {
         if (res.ok) {
@@ -92,6 +111,24 @@ export function App() {
         }
       })
       .catch(() => {});
+
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        handleToggleMic();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   const handleSaveConfig = (next: ProviderConfig) => {
@@ -116,6 +153,7 @@ export function App() {
     stopSpeaking();
     setSpeaking(false);
     setError(null);
+    setLastPrompt(text);
     if (!overrideText) setInput('');
 
     const userMsg: ChatMessage = {
@@ -185,8 +223,12 @@ export function App() {
             label,
             pct,
             logs: detail ? [...(prev?.logs || []).slice(-4), detail] : prev?.logs || [],
-          }))
+          })),
+        sessionAllowRef.current
       );
+      if (toolResult.pendingApprovals.length > 0) {
+        setPendingTools((prev) => [...prev, ...toolResult.pendingApprovals]);
+      }
       if (toolResult.emotion) {
         setEmotion(toolResult.emotion);
       }
@@ -351,6 +393,14 @@ export function App() {
 
           <button
             className="btn secondary small"
+            onClick={() => setShowActivity(true)}
+            title="Activity Log & Undo"
+          >
+            <History size={15} />
+          </button>
+
+          <button
+            className="btn secondary small"
             onClick={() => setShowSettings(true)}
           >
             <Settings size={15} />
@@ -358,6 +408,17 @@ export function App() {
           </button>
         </div>
       </header>
+
+      <div className="status-strip">
+        <span>
+          Provider: <strong>{config.provider}</strong> ({config.model})
+        </span>
+        <span>
+          {isOnline ? 'Online' : 'Offline'} · Backend:{' '}
+          {backendOk === null ? '...' : backendOk ? 'Healthy' : 'Unavailable'}
+        </span>
+        <span>Shortcut: Alt+M (Mic)</span>
+      </div>
 
       {showHud && (
         <SathiHarnessDrawer
@@ -467,7 +528,64 @@ export function App() {
         )}
       </main>
 
-      {error && <div className="error-toast">{error}</div>}
+      {pendingTools.length > 0 && (
+        <div className="approval-banner" style={{ margin: '0 14px 8px' }}>
+          <span>
+            <ShieldAlert size={14} /> Approve action:{' '}
+            <strong>{pendingTools[0].summary}</strong>?
+          </span>
+          <div className="approval-actions">
+            <button
+              type="button"
+              className="btn primary small"
+              onClick={async () => {
+                const item = pendingTools[0];
+                setPendingTools((p) => p.slice(1));
+                const oneShot = new Set(sessionAllowRef.current);
+                oneShot.add(item.tool);
+                await processAssistantTools(`[TOOL:${item.tool} ${item.attrs}]`, config, undefined, oneShot);
+              }}
+            >
+              Allow Once
+            </button>
+            <button
+              type="button"
+              className="btn secondary small"
+              onClick={async () => {
+                const item = pendingTools[0];
+                sessionAllowRef.current.add(item.tool);
+                setPendingTools((p) => p.slice(1));
+                await processAssistantTools(`[TOOL:${item.tool} ${item.attrs}]`, config, undefined, sessionAllowRef.current);
+              }}
+            >
+              Allow for Session
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => setPendingTools((p) => p.slice(1))}
+            >
+              Deny
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="error-toast">
+          <span>{error}</span>
+          {lastPrompt && (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => handleSend(lastPrompt)}
+              style={{ marginLeft: 8 }}
+            >
+              <RefreshCw size={12} /> Retry
+            </button>
+          )}
+        </div>
+      )}
 
       <footer className="composer-wrap">
         <form
@@ -540,6 +658,14 @@ export function App() {
         <MemoryPanel
           memories={memories}
           reminders={reminders}
+          memoryPaused={config.memoryPaused}
+          onToggleMemoryPaused={() =>
+            handleSaveConfig({ ...config, memoryPaused: !config.memoryPaused })
+          }
+          onWipeMemories={() => {
+            fetch('/api/memories', { method: 'DELETE' }).catch(() => {});
+            setMemories([]);
+          }}
           onAddMemory={(fact) =>
             setMemories((prev) => [
               ...prev,
@@ -569,6 +695,13 @@ export function App() {
             setReminders((prev) => prev.filter((r) => r.id !== id))
           }
           onClose={() => setShowMemory(false)}
+        />
+      )}
+
+      {showActivity && (
+        <ActivityPanel
+          onClose={() => setShowActivity(false)}
+          onUndoSuccess={(msg) => setError(msg)}
         />
       )}
     </div>

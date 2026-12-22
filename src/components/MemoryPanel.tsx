@@ -5,6 +5,9 @@ import { MemoryItem, ReminderItem } from '../types';
 interface MemoryPanelProps {
   memories: MemoryItem[];
   reminders: ReminderItem[];
+  memoryPaused: boolean;
+  onToggleMemoryPaused: () => void;
+  onWipeMemories: () => void;
   onAddMemory: (fact: string) => void;
   onEditMemory: (id: string, fact: string) => void;
   onDeleteMemory: (id: string) => void;
@@ -17,6 +20,9 @@ interface MemoryPanelProps {
 export function MemoryPanel({
   memories,
   reminders,
+  memoryPaused,
+  onToggleMemoryPaused,
+  onWipeMemories,
   onAddMemory,
   onEditMemory,
   onDeleteMemory,
@@ -173,6 +179,21 @@ export function MemoryPanel({
         </div>
 
         <div className="modal-footer">
+          <button
+            type="button"
+            className={`btn small ${memoryPaused ? 'primary' : 'secondary'}`}
+            onClick={onToggleMemoryPaused}
+          >
+            {memoryPaused ? 'Resume Memory' : 'Pause Memory'}
+          </button>
+          <button
+            type="button"
+            className="btn small danger"
+            onClick={onWipeMemories}
+            disabled={memories.length === 0}
+          >
+            Wipe All Memories
+          </button>
           <div className="spacer" />
           <button className="btn primary" onClick={onClose}>
             Done

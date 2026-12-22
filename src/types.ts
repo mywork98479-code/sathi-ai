@@ -57,6 +57,7 @@ export interface ProviderConfig {
   systemPrompt: string;
   avatarDataUrl: string;
   livePortraitUrl: string;
+  memoryPaused: boolean;
   voice: VoiceConfig;
   tools: EnabledTools;
 }

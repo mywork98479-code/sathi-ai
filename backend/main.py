@@ -6,7 +6,8 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .avatar_engine import get_saved_avatar_path, save_uploaded_avatar
+from .activity_log import init_activity_table, list_activity, log_activity, undo_activity
+from .avatar_engine import delete_saved_avatar, get_saved_avatar_path, save_uploaded_avatar
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
 from .screen_agent import capture_screen_png, get_screen_info, perform_gui_action
 from .video_tools import check_video_prerequisites, scaffold_video_project
@@ -25,11 +26,13 @@ from .db import (
     save_settings,
     toggle_reminder,
     update_memory,
+    wipe_all_memories,
 )
 from .providers import stream_chat_completion
 from .tools_engine import open_local_app, search_local_files, web_search
 from .voice_engine import (
     VOICE_PRESETS,
+    delete_voice_sample,
     save_voice_sample,
     synthesize_edge_tts,
     synthesize_openai_tts,
@@ -37,6 +40,7 @@ from .voice_engine import (
 )
 
 init_db()
+init_activity_table()
 
 app = FastAPI(title="Sathi AI (Jarvis-Her Backend)", version="2.0.0")
 DIST_DIR = Path(__file__).resolve().parent.parent / "dist"
@@ -75,6 +79,22 @@ class ToolRunRequest(BaseModel):
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {"ok": True, "service": "sathi-ai-fastapi", "version": "2.0.0"}
+
+
+@app.get("/api/diagnostics")
+def diagnostics() -> dict[str, Any]:
+    vid = check_video_prerequisites()
+    has_avatar = get_saved_avatar_path() is not None
+    has_voice_sample = any(DATA_DIR.glob("voice_sample*"))
+    return {
+        "ok": True,
+        "backend": "sathi-ai-fastapi",
+        "data_dir": str(DATA_DIR),
+        "ffmpeg": vid["ffmpeg"],
+        "node": vid["node"],
+        "has_custom_avatar": has_avatar,
+        "has_voice_sample": has_voice_sample,
+    }
 
 
 @app.get("/api/settings")
@@ -175,12 +195,29 @@ async def upload_avatar(file: UploadFile = File(...)) -> dict[str, Any]:
     return {"ok": True, "url": "/api/avatar/current", "filename": saved.name}
 
 
+@app.delete("/api/voice/sample")
+def api_delete_voice_sample() -> dict[str, Any]:
+    return {"ok": delete_voice_sample()}
+
+
+@app.delete("/api/avatar/current")
+def api_delete_avatar() -> dict[str, Any]:
+    return {"ok": delete_saved_avatar()}
+
+
 @app.get("/api/avatar/current")
 def current_avatar():
     p = get_saved_avatar_path()
     if not p:
         raise HTTPException(status_code=404, detail="No custom avatar uploaded")
     return FileResponse(p)
+
+
+@app.delete("/api/memories")
+def api_wipe_memories() -> dict[str, Any]:
+    count = wipe_all_memories()
+    log_activity("memory_wipe", f"Wiped {count} memories", "done", "All memories cleared")
+    return {"ok": True, "deleted": count}
 
 
 @app.get("/api/memories")
@@ -278,12 +315,36 @@ def api_mcp_execute(body: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+@app.get("/api/activity")
+def api_list_activity() -> list[dict[str, Any]]:
+    return list_activity()
+
+
+@app.post("/api/activity")
+def api_log_activity(body: dict[str, Any]) -> dict[str, Any]:
+    return log_activity(
+        tool=str(body.get("tool") or "unknown"),
+        summary=str(body.get("summary") or ""),
+        status=str(body.get("status") or "done"),
+        result=str(body.get("result") or ""),
+        rollback_type=str(body.get("rollback_type") or ""),
+        rollback_target=str(body.get("rollback_target") or ""),
+    )
+
+
+@app.post("/api/activity/{entry_id}/undo")
+def api_undo_activity(entry_id: str) -> dict[str, Any]:
+    return undo_activity(entry_id)
+
+
 @app.post("/api/coding/scaffold")
 def api_coding_scaffold(body: dict[str, Any]) -> dict[str, Any]:
     name = str(body.get("name") or "sathi-app")
     template = str(body.get("template") or "html-tailwind")
     try:
-        return scaffold_app(name, template)
+        res = scaffold_app(name, template)
+        log_activity("scaffold_app", f"Built {template} app '{name}'", "done", res.get("app_dir", ""), "dir", res.get("app_dir", ""))
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

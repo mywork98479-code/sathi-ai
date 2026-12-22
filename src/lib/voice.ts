@@ -1,8 +1,13 @@
 import { ProviderConfig, VoiceConfig } from '../types';
 
 let currentAudio: HTMLAudioElement | null = null;
+let currentTtsAbort: AbortController | null = null;
 
 export function stopSpeaking(): void {
+  if (currentTtsAbort) {
+    currentTtsAbort.abort();
+    currentTtsAbort = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -73,9 +78,11 @@ export async function speakText(
     (config.voice.ttsMode === 'openai' && config.apiKey.trim())
   ) {
     try {
+      currentTtsAbort = new AbortController();
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: currentTtsAbort.signal,
         body: JSON.stringify({
           text: clean,
           mode: config.voice.ttsMode,

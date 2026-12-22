@@ -136,6 +136,7 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   systemPrompt: PERSONA_PRESETS['gf-jarvis'].prompt,
   avatarDataUrl: DEFAULT_AVATAR_SVG,
   livePortraitUrl: '',
+  memoryPaused: false,
   voice: {
     enabled: true,
     ttsMode: 'edge',

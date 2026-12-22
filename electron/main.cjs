@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -118,7 +118,15 @@ function createTray() {
   };
 
   const menu = Menu.buildFromTemplate([
-    { label: 'Show / Hide Sathi AI', click: toggleWindow },
+    { label: 'Show / Hide Sathi AI (Ctrl+Shift+Space)', click: toggleWindow },
+    {
+      label: 'Mute Audio / Voice',
+      type: 'checkbox',
+      checked: false,
+      click: (item) => {
+        if (win) win.webContents.setAudioMuted(item.checked);
+      },
+    },
     {
       label: 'Always on Top',
       type: 'checkbox',
@@ -151,6 +159,18 @@ app.whenReady().then(async () => {
   startBackend();
   await createWindow();
   createTray();
+  globalShortcut.register('CommandOrControl+Shift+Space', () => {
+    if (!win) return;
+    if (win.isVisible()) win.hide();
+    else {
+      win.show();
+      win.focus();
+    }
+  });
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
 });
 
 app.on('before-quit', () => {

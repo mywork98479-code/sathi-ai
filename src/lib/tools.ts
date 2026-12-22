@@ -80,6 +80,25 @@ export function buildCompanionSystemPrompt(
   return parts.join('\n\n');
 }
 
+const HIGH_RISK_TOOLS = new Set([
+  'scaffold_app',
+  'create_video',
+  'screen_capture',
+  'open_url',
+]);
+
+export function isSensitiveMemory(fact: string): boolean {
+  return /(password|passwd|api[_-]?key|secret|sk-[a-z0-9]{10,}|AIza[a-z0-9_-]{10,}|\botp\b|\bcvv\b|credit card)/i.test(
+    fact
+  );
+}
+
+export interface PendingToolCall {
+  tool: string;
+  attrs: string;
+  summary: string;
+}
+
 export interface ToolExecutionResult {
   cleanedText: string;
   emotion: EmotionState | null;
@@ -87,17 +106,20 @@ export interface ToolExecutionResult {
   newMemories: string[];
   newReminders: string[];
   searchQueries: string[];
+  pendingApprovals: PendingToolCall[];
 }
 
 export async function processAssistantTools(
   rawText: string,
   config: ProviderConfig,
-  onProgress?: (label: string, pct: number, detail?: string) => void
+  onProgress?: (label: string, pct: number, detail?: string) => void,
+  sessionApprovedTools?: Set<string>
 ): Promise<ToolExecutionResult> {
   const usedLabels: string[] = [];
   const newMemories: string[] = [];
   const newReminders: string[] = [];
   const searchQueries: string[] = [];
+  const pendingApprovals: PendingToolCall[] = [];
   const extraOutput: string[] = [];
 
   const emotionMatch = rawText.match(/\[EMOTION:(caring|happy|playful|excited|focused|empathy|neutral)\]/i);
@@ -109,18 +131,47 @@ export async function processAssistantTools(
   while ((match = regex.exec(rawText)) !== null) {
     const tool = match[1];
     const attrs = match[2];
-    const valMatch = attrs.match(/(?:fact|text|query|url|app)="([^"]+)"/);
+    const valMatch = attrs.match(/(?:fact|text|query|url|app|title|name)="([^"]+)"/);
     const val = valMatch?.[1]?.trim();
     if (!val) continue;
 
+    if (HIGH_RISK_TOOLS.has(tool) && !sessionApprovedTools?.has(tool)) {
+      pendingApprovals.push({
+        tool,
+        attrs,
+        summary: `${tool} (${attrs.slice(0, 80)})`,
+      });
+      continue;
+    }
+
     if (tool === 'remember' && config.tools.memory) {
+      if (config.memoryPaused || isSensitiveMemory(val)) {
+        usedLabels.push('Skipped saving sensitive/paused memory');
+        continue;
+      }
       newMemories.push(val);
       usedLabels.push(`Saved memory: "${val}"`);
       fetch('/api/memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: val }),
-      }).catch(() => {});
+      })
+        .then((r) => r.json())
+        .then((m) =>
+          fetch('/api/activity', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tool: 'remember',
+              summary: `Saved memory: "${val}"`,
+              status: 'done',
+              result: 'Stored in SQLite',
+              rollback_type: 'memory',
+              rollback_target: m?.id || '',
+            }),
+          })
+        )
+        .catch(() => {});
     } else if (tool === 'remind' && config.tools.reminders) {
       newReminders.push(val);
       usedLabels.push(`Added reminder: "${val}"`);
@@ -266,5 +317,6 @@ export async function processAssistantTools(
     newMemories,
     newReminders,
     searchQueries,
+    pendingApprovals,
   };
 }

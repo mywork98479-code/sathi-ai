@@ -55,3 +55,31 @@ def test_screen_agent_dry_run_and_info():
     dry = perform_gui_action("click", x=100, y=200, dry_run=True)
     assert dry["ok"] is True
     assert dry["mode"] == "dry_run"
+
+
+def test_approval_guard_cannot_be_bypassed_and_secrets_stay_masked(tmp_path):
+    from backend.mcp_guard import McpGuard
+    from backend.vault import ApiKeyVault
+    from backend.activity_log import log_activity, list_activity, undo_activity
+    from backend.db import add_memory, list_memories, wipe_all_memories
+
+    # 1. Tool approval cannot be bypassed
+    guard = McpGuard(tmp_path / "mcp.json")
+    for risky in ("shell", "delete_file", "send_email"):
+        res = guard.evaluate_tool_call("pc", risky, {}, approved=False)
+        assert res["ok"] is False and res["requires_approval"] is True
+
+    # 2. Memory CRUD + wipe + Activity Undo
+    m = add_memory("Temporary note")
+    entry = log_activity("remember", "Saved note", "done", "ok", "memory", m["id"])
+    assert any(a["id"] == entry["id"] for a in list_activity())
+    undo_res = undo_activity(entry["id"])
+    assert undo_res["ok"] is True
+    assert not any(x["id"] == m["id"] for x in list_memories())
+    wipe_all_memories()
+
+    # 3. Secrets are masked in vault summary
+    v = ApiKeyVault(tmp_path / "vault.json")
+    summary = v.set_key("openai", "sk-supersecret-998877", enabled=True)
+    assert "supersecret" not in str(summary)
+    assert summary["masked_key"].endswith("8877")

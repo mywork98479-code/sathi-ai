@@ -28,6 +28,16 @@ def save_uploaded_avatar(raw_bytes: bytes, filename: str) -> Path:
     return target
 
 
+def delete_saved_avatar() -> bool:
+    removed = False
+    for ext in ALLOWED_EXTS:
+        p = DATA_DIR / f"avatar{ext}"
+        if p.exists():
+            p.unlink(missing_ok=True)
+            removed = True
+    return removed
+
+
 async def render_liveportrait_if_configured(
     audio_bytes: bytes, liveportrait_url: str = ""
 ) -> Optional[dict]:
