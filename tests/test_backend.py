@@ -44,3 +44,14 @@ def test_video_scaffolder_all_engines():
         res = scaffold_video_project(eng, f"test-{eng}", "AI Explainer")
         assert res["ok"] is True
         assert res["engine"] == eng
+
+
+def test_screen_agent_dry_run_and_info():
+    from backend.screen_agent import get_screen_info, perform_gui_action
+
+    info = get_screen_info()
+    assert info["ok"] is True
+    assert info["width"] > 0 and info["height"] > 0
+    dry = perform_gui_action("click", x=100, y=200, dry_run=True)
+    assert dry["ok"] is True
+    assert dry["mode"] == "dry_run"

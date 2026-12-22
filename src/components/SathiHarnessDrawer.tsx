@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X, Code2, Film } from 'lucide-react';
+import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X, Code2, Film, Monitor } from 'lucide-react';
 import { EmotionState } from '../types';
 
 interface SathiHarnessDrawerProps {
@@ -87,6 +87,27 @@ export function SathiHarnessDrawer({
       onMcpResult(data.ok ? `Video (${engine}): ${data.project_dir}` : 'Video scaffold failed');
     } catch {
       onMcpResult('Failed to reach video service');
+    }
+  };
+
+  const triggerScreenDryRun = async () => {
+    try {
+      const infoRes = await fetch('/api/screen/info');
+      const info = await infoRes.json();
+      const actRes = await fetch('/api/screen/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'move',
+          x: Math.round((info.width || 1280) / 2),
+          y: Math.round((info.height || 720) / 2),
+          dry_run: true,
+        }),
+      });
+      const act = await actRes.json();
+      onMcpResult(`Screen (${info.active_window}): ${act.message}`);
+    } catch {
+      onMcpResult('Failed to reach Screen Agent');
     }
   };
 
@@ -213,6 +234,9 @@ export function SathiHarnessDrawer({
           </button>
           <button type="button" className="btn small secondary" onClick={() => triggerVideo('moneyprinter')}>
             <Film size={13} /> MoneyPrinter
+          </button>
+          <button type="button" className="btn small secondary" onClick={triggerScreenDryRun}>
+            <Monitor size={13} /> Screen Dry-Run
           </button>
         </div>
       </div>

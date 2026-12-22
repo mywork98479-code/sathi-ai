@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from .avatar_engine import get_saved_avatar_path, save_uploaded_avatar
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
+from .screen_agent import capture_screen_png, get_screen_info, perform_gui_action
 from .video_tools import check_video_prerequisites, scaffold_video_project
 from .mcp_guard import McpGuard
 from .vault import ApiKeyVault
@@ -324,6 +325,33 @@ def api_video_scaffold(body: dict[str, Any]) -> dict[str, Any]:
         return scaffold_video_project(engine, title, topic)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/screen/info")
+def api_screen_info() -> dict[str, Any]:
+    return get_screen_info()
+
+
+@app.post("/api/screen/capture")
+def api_screen_capture() -> dict[str, Any]:
+    return capture_screen_png()
+
+
+@app.post("/api/screen/action")
+def api_screen_action(body: dict[str, Any]) -> dict[str, Any]:
+    action = str(body.get("action") or "move")
+    x = int(body.get("x") or 0)
+    y = int(body.get("y") or 0)
+    text = str(body.get("text") or "")
+    dry_run = bool(body.get("dry_run", True))
+    approved = bool(body.get("approved", False))
+    if not dry_run:
+        guard = mcp_guard.evaluate_tool_call(
+            "screen-agent", f"gui_{action}", {"x": x, "y": y, "text": text}, approved=approved
+        )
+        if not guard.get("ok"):
+            return guard
+    return perform_gui_action(action, x=x, y=y, text=text, dry_run=dry_run)
 
 
 if (DIST_DIR / "assets").exists():
