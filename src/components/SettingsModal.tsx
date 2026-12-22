@@ -7,10 +7,17 @@ import {
   Upload,
   RotateCcw,
   Volume2,
+  Mic,
 } from 'lucide-react';
-import { PersonaId, ProviderConfig, ProviderId } from '../types';
+import {
+  EdgeVoicePreset,
+  PersonaId,
+  ProviderConfig,
+  ProviderId,
+} from '../types';
 import {
   DEFAULT_AVATAR_SVG,
+  EDGE_VOICE_PRESETS,
   PERSONA_PRESETS,
   PROVIDER_DEFAULTS,
 } from '../lib/storage';
@@ -69,7 +76,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
     }));
   };
 
-  const handleAvatarUpload = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -79,6 +86,28 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
       }
     };
     reader.readAsDataURL(file);
+
+    const form = new FormData();
+    form.append('file', file);
+    fetch('/api/avatar/upload', { method: 'POST', body: form }).catch(() => {});
+  };
+
+  const handleVoiceSampleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await fetch('/api/voice/sample', { method: 'POST', body: form });
+      if (res.ok) {
+        setDraft((prev) => ({
+          ...prev,
+          voice: { ...prev.voice, voiceSampleName: file.name },
+        }));
+      }
+    } catch {
+      // ignore
+    }
   };
 
   const handleTest = async () => {
@@ -107,9 +136,9 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
       <div className="modal-card wide">
         <div className="modal-header">
           <div>
-            <h2>Customize Sathi AI</h2>
+            <h2>Customize Sathi AI (Jarvis-Her)</h2>
             <p className="muted">
-              Avatar photo upload, realistic GF/Jarvis persona, voice, aur AI provider
+              One-click Photo Avatar, Neural Female Voice, Mood Slider, aur Jarvis Tools
             </p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings">
@@ -121,7 +150,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
           {(
             [
               ['avatar', 'Avatar & Persona'],
-              ['voice', 'Voice'],
+              ['voice', 'Voice & Clone'],
               ['brain', 'AI Brain'],
               ['tools', 'Jarvis Tools'],
             ] as [SettingsTab, string][]
@@ -205,6 +234,43 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
               </div>
 
               <div className="field">
+                <label>
+                  Mood &amp; Warmth Slider ({Math.round(draft.moodWarmth * 100)}% —{' '}
+                  {draft.moodWarmth >= 0.7
+                    ? 'Caring & Expressive'
+                    : draft.moodWarmth >= 0.4
+                      ? 'Balanced'
+                      : 'Strict Jarvis'}
+                  )
+                </label>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={draft.moodWarmth}
+                  onChange={(e) =>
+                    setDraft({ ...draft, moodWarmth: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="live-portrait-url">
+                  Optional LivePortrait / MuseTalk GPU Server URL (for full lip-sync)
+                </label>
+                <input
+                  id="live-portrait-url"
+                  type="text"
+                  placeholder="http://localhost:7860 (leave empty for lightweight CSS animation)"
+                  value={draft.livePortraitUrl}
+                  onChange={(e) =>
+                    setDraft({ ...draft, livePortraitUrl: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="field">
                 <label htmlFor="system-prompt">Behavior / System Prompt</label>
                 <textarea
                   id="system-prompt"
@@ -249,13 +315,14 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                         ...draft,
                         voice: {
                           ...draft.voice,
-                          ttsMode: e.target.value as 'browser' | 'openai',
+                          ttsMode: e.target.value as 'edge' | 'browser' | 'openai',
                         },
                       })
                     }
                   >
-                    <option value="browser">Browser Female Voice (100% Free)</option>
-                    <option value="openai">OpenAI Realistic TTS (requires OpenAI key)</option>
+                    <option value="edge">Edge-TTS Neural Female (Free &amp; Realistic)</option>
+                    <option value="browser">Browser Built-in Voice (Offline)</option>
+                    <option value="openai">OpenAI TTS (requires OpenAI key)</option>
                   </select>
                 </div>
 
@@ -281,9 +348,36 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                 </div>
               </div>
 
-              {draft.voice.ttsMode === 'browser' ? (
+              {draft.voice.ttsMode === 'edge' && (
                 <div className="field">
-                  <label htmlFor="browser-voice">Female Voice Selection</label>
+                  <label htmlFor="edge-preset">Neural Female Preset</label>
+                  <select
+                    id="edge-preset"
+                    value={draft.voice.edgePreset}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: {
+                          ...draft.voice,
+                          edgePreset: e.target.value as EdgeVoicePreset,
+                        },
+                      })
+                    }
+                  >
+                    {(Object.keys(EDGE_VOICE_PRESETS) as EdgeVoicePreset[]).map(
+                      (id) => (
+                        <option key={id} value={id}>
+                          {EDGE_VOICE_PRESETS[id]}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+              )}
+
+              {draft.voice.ttsMode === 'browser' && (
+                <div className="field">
+                  <label htmlFor="browser-voice">Browser Voice Selection</label>
                   <select
                     id="browser-voice"
                     value={draft.voice.browserVoiceName}
@@ -302,7 +396,9 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                     ))}
                   </select>
                 </div>
-              ) : (
+              )}
+
+              {draft.voice.ttsMode === 'openai' && (
                 <div className="field">
                   <label htmlFor="openai-voice">OpenAI Voice</label>
                   <select
@@ -360,7 +456,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                 </div>
               </div>
 
-              <div>
+              <div className="avatar-upload-actions">
                 <button
                   type="button"
                   className="btn secondary small"
@@ -373,6 +469,19 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                 >
                   <Volume2 size={14} /> Test Voice
                 </button>
+
+                <label className="btn ghost small upload-label">
+                  <Mic size={14} /> Upload 5–10s Voice Sample
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    hidden
+                    onChange={handleVoiceSampleUpload}
+                  />
+                </label>
+                {draft.voice.voiceSampleName && (
+                  <span className="muted">Saved: {draft.voice.voiceSampleName}</span>
+                )}
               </div>
             </>
           )}
@@ -452,7 +561,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   }
                 />
                 <span>
-                  <strong>Long-Term Memory:</strong> Automatically remember facts about you (fully editable)
+                  <strong>SQLite Long-Term Memory:</strong> Automatically remember facts about you
                 </span>
               </label>
 
@@ -468,7 +577,23 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   }
                 />
                 <span>
-                  <strong>Jarvis Reminders:</strong> Create and track reminders & tasks via chat or voice
+                  <strong>Jarvis Reminders:</strong> Create and track reminders via voice or chat
+                </span>
+              </label>
+
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={draft.tools.pcControl}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      tools: { ...draft.tools, pcControl: e.target.checked },
+                    })
+                  }
+                />
+                <span>
+                  <strong>PC Control (Apps &amp; File Search):</strong> Open local apps &amp; search Desktop/Documents/Downloads
                 </span>
               </label>
 
@@ -500,7 +625,7 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   }
                 />
                 <span>
-                  <strong>Open Websites:</strong> Allow Jarvis to open requested HTTPS links in a new tab
+                  <strong>Open Websites:</strong> Open requested HTTPS links in a new tab
                 </span>
               </label>
             </div>

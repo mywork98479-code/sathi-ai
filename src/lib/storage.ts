@@ -1,5 +1,6 @@
 import {
   ChatMessage,
+  EdgeVoicePreset,
   MemoryItem,
   PersonaId,
   ProviderConfig,
@@ -7,7 +8,7 @@ import {
   ReminderItem,
 } from '../types';
 
-const CONFIG_KEY = 'sathi_ai_provider_config_v2';
+const CONFIG_KEY = 'sathi_ai_provider_config_v3';
 const MESSAGES_KEY = 'sathi_ai_messages_v1';
 const MEMORY_KEY = 'sathi_ai_memory_v1';
 const REMINDERS_KEY = 'sathi_ai_reminders_v1';
@@ -39,6 +40,13 @@ export const DEFAULT_AVATAR_SVG =
     </svg>`
   );
 
+export const EDGE_VOICE_PRESETS: Record<EdgeVoicePreset, string> = {
+  'swara-sweet': 'Swara — Sweet Hinglish / Hindi Female (Neural)',
+  'neerja-warm': 'Neerja — Warm Indian English Female (Neural)',
+  'jenny-energetic': 'Jenny — Energetic Female (Neural)',
+  'aria-calm': 'Aria — Calm Jarvis Female (Neural)',
+};
+
 export const PERSONA_PRESETS: Record<
   PersonaId,
   { label: string; description: string; prompt: string }
@@ -47,13 +55,13 @@ export const PERSONA_PRESETS: Record<
     label: 'Caring AI GF + Jarvis',
     description: 'Sweet, expressive Hinglish/English companion who also gets Jarvis tasks done.',
     prompt:
-      'You are Sathi, a warm, affectionate, expressive female AI companion and smart Jarvis-style personal assistant. Talk naturally in Hinglish or English to match the user, be caring, witty, and supportive, keep replies concise for voice playback, and proactively use your tools when the user asks to remember something, set a reminder, or look something up.',
+      'You are Sathi, a warm, affectionate, expressive female AI companion and smart Jarvis-style personal assistant. Talk naturally in Hinglish or English to match the user, be caring, witty, and supportive, keep replies concise for voice playback, and proactively use your tools when the user asks to remember something, set a reminder, open an app, search files, or look something up.',
   },
   'jarvis-pro': {
     label: 'Jarvis Productivity',
-    description: 'Sharp, focused personal AI assistant for tasks, research, and planning.',
+    description: 'Sharp, focused personal AI assistant for tasks, research, and PC control.',
     prompt:
-      'You are Sathi, a sharp, calm Jarvis-style AI assistant. Be concise, structured, and action-oriented in English or Hinglish. Use available tools to manage reminders, memory, and quick lookups.',
+      'You are Sathi, a sharp, calm Jarvis-style AI assistant. Be concise, structured, and action-oriented in English or Hinglish. Use available tools to manage reminders, memory, local apps, file searches, and quick lookups.',
   },
   'funny-bestie': {
     label: 'Funny Bestie',
@@ -64,8 +72,7 @@ export const PERSONA_PRESETS: Record<
   custom: {
     label: 'Custom Persona',
     description: 'Write your own personality and behavior prompt.',
-    prompt:
-      'You are Sathi AI, a customizable voice-first AI companion.',
+    prompt: 'You are Sathi AI, a customizable voice-first AI companion.',
   },
 };
 
@@ -100,28 +107,35 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   model: PROVIDER_DEFAULTS.gemini.model,
   companionName: 'Sathi',
   personaId: 'gf-jarvis',
+  moodWarmth: 0.75,
   systemPrompt: PERSONA_PRESETS['gf-jarvis'].prompt,
   avatarDataUrl: DEFAULT_AVATAR_SVG,
+  livePortraitUrl: '',
   voice: {
     enabled: true,
-    ttsMode: 'browser',
+    ttsMode: 'edge',
+    edgePreset: 'swara-sweet',
     browserVoiceName: '',
     openaiVoice: 'nova',
     rate: 1.02,
-    pitch: 1.08,
+    pitch: 1.06,
     sttLang: 'en-IN',
+    voiceSampleName: '',
   },
   tools: {
     memory: true,
     reminders: true,
     webSearch: true,
     openUrl: true,
+    pcControl: true,
   },
 };
 
 export function loadConfig(): ProviderConfig {
   try {
-    const raw = localStorage.getItem(CONFIG_KEY);
+    const raw =
+      localStorage.getItem(CONFIG_KEY) ||
+      localStorage.getItem('sathi_ai_provider_config_v2');
     if (!raw) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw);
     const merged: ProviderConfig = {
@@ -141,6 +155,11 @@ export function loadConfig(): ProviderConfig {
 
 export function saveConfig(config: ProviderConfig): void {
   localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  }).catch(() => {});
 }
 
 export function loadMessages(): ChatMessage[] {

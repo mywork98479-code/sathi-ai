@@ -67,27 +67,29 @@ export async function speakText(
 
   stopSpeaking();
 
-  // Optional OpenAI realistic TTS if configured and API key is present
+  // Primary: Edge-TTS Neural Female Voices (free) or OpenAI TTS
   if (
-    config.voice.ttsMode === 'openai' &&
-    config.provider === 'openai' &&
-    config.apiKey.trim()
+    config.voice.ttsMode === 'edge' ||
+    (config.voice.ttsMode === 'openai' && config.apiKey.trim())
   ) {
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          text: clean,
+          mode: config.voice.ttsMode,
+          preset: config.voice.edgePreset || 'swara-sweet',
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
-          voice: config.voice.openaiVoice,
-          text: clean,
+          openaiVoice: config.voice.openaiVoice,
         }),
       });
       if (res.ok) {
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
+        audio.playbackRate = config.voice.rate;
         currentAudio = audio;
         audio.onplay = () => onStart?.();
         audio.onended = () => {
@@ -151,12 +153,11 @@ export function startListening(
   };
   const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
   if (!Ctor) {
-    onError('Speech recognition is not supported in this browser. Try Chrome or Edge.');
+    onError('Speech recognition is not supported in this browser. Try Chrome, Edge, or Electron.');
     onEnd();
     return null;
   }
 
-  // Barge-in: stop companion speaking immediately when user starts mic
   stopSpeaking();
 
   const rec = new Ctor();

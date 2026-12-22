@@ -21,7 +21,7 @@ body,
 #root {
   margin: 0;
   height: 100%;
-  background: radial-gradient(circle at top, #171b2d 0%, var(--bg) 60%);
+  background: transparent;
   color: var(--text);
 }
 
@@ -31,6 +31,11 @@ body,
   height: 100%;
   max-width: 920px;
   margin: 0 auto;
+  background: radial-gradient(circle at top, rgba(23, 27, 45, 0.92) 0%, rgba(11, 13, 20, 0.88) 70%);
+  backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  overflow: hidden;
 }
 
 .topbar {

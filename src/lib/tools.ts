@@ -5,9 +5,17 @@ export function buildCompanionSystemPrompt(
   memories: MemoryItem[],
   reminders: ReminderItem[]
 ): string {
+  const warmthDesc =
+    config.moodWarmth >= 0.7
+      ? 'Be extra warm, affectionate, empathetic, and playful.'
+      : config.moodWarmth >= 0.4
+        ? 'Balance warmth with clear, structured helpfulness.'
+        : 'Be concise, direct, and strictly productivity-focused (Jarvis mode).';
+
   const parts: string[] = [
     `Your name is ${config.companionName || 'Sathi'}.`,
     config.systemPrompt,
+    `Mood & tone calibration (${Math.round(config.moodWarmth * 100)}% warmth): ${warmthDesc}`,
     `Current local date & time: ${new Date().toLocaleString()}.`,
   ];
 
@@ -29,28 +37,34 @@ export function buildCompanionSystemPrompt(
   const toolLines: string[] = [];
   if (config.tools.memory) {
     toolLines.push(
-      '- To save an important user fact/preference, append: [TOOL:remember fact="<short fact>"]'
+      '- Save user fact: [TOOL:remember fact="<short fact>"]'
     );
   }
   if (config.tools.reminders) {
     toolLines.push(
-      '- To add a reminder/task, append: [TOOL:remind text="<reminder text>"]'
+      '- Add reminder: [TOOL:remind text="<reminder text>"]'
     );
   }
   if (config.tools.webSearch) {
     toolLines.push(
-      '- To look up live web info, append: [TOOL:search query="<search query>"]'
+      '- Web search: [TOOL:search query="<search query>"]'
     );
   }
   if (config.tools.openUrl) {
     toolLines.push(
-      '- To open a website for the user, append: [TOOL:open_url url="https://..."]'
+      '- Open website: [TOOL:open_url url="https://..."]'
+    );
+  }
+  if (config.tools.pcControl) {
+    toolLines.push(
+      '- Open local app (notepad, calc, explorer, chrome, edge, vscode, spotify): [TOOL:open_app app="<name>"]',
+      '- Search local files: [TOOL:search_files query="<filename>"]'
     );
   }
 
   if (toolLines.length > 0) {
     parts.push(
-      'Optional Jarvis Tools (use ONLY when helpful, at the end of your reply):\n' +
+      'Optional Jarvis Tools (append ONLY when user asks or it is genuinely helpful):\n' +
         toolLines.join('\n')
     );
   }
@@ -74,23 +88,34 @@ export async function processAssistantTools(
   const newMemories: string[] = [];
   const newReminders: string[] = [];
   const searchQueries: string[] = [];
+  const extraOutput: string[] = [];
 
-  const regex = /\[TOOL:(remember|remind|search|open_url)\s+([^\]]+)\]/g;
+  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files)\s+([^\]]+)\]/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(rawText)) !== null) {
     const tool = match[1];
     const attrs = match[2];
-    const valMatch = attrs.match(/(?:fact|text|query|url)="([^"]+)"/);
+    const valMatch = attrs.match(/(?:fact|text|query|url|app)="([^"]+)"/);
     const val = valMatch?.[1]?.trim();
     if (!val) continue;
 
     if (tool === 'remember' && config.tools.memory) {
       newMemories.push(val);
       usedLabels.push(`Saved memory: "${val}"`);
+      fetch('/api/memories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: val }),
+      }).catch(() => {});
     } else if (tool === 'remind' && config.tools.reminders) {
       newReminders.push(val);
       usedLabels.push(`Added reminder: "${val}"`);
+      fetch('/api/reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: val }),
+      }).catch(() => {});
     } else if (tool === 'search' && config.tools.webSearch) {
       searchQueries.push(val);
       usedLabels.push(`Searched: "${val}"`);
@@ -99,13 +124,39 @@ export async function processAssistantTools(
         window.open(val, '_blank', 'noopener,noreferrer');
         usedLabels.push(`Opened: ${val}`);
       }
+    } else if (tool === 'open_app' && config.tools.pcControl) {
+      try {
+        const res = await fetch('/api/tools/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'open_app', arg: val }),
+        });
+        const data = await res.json();
+        usedLabels.push(data.ok ? `Opened app: ${val}` : `App error: ${data.error}`);
+      } catch {
+        usedLabels.push(`Failed to launch ${val}`);
+      }
+    } else if (tool === 'search_files' && config.tools.pcControl) {
+      try {
+        const res = await fetch('/api/tools/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'search_files', arg: val }),
+        });
+        const data = await res.json();
+        usedLabels.push(`Searched files: "${val}"`);
+        if (Array.isArray(data.results) && data.results.length > 0) {
+          extraOutput.push(`Files matching "${val}":\n` + data.results.join('\n'));
+        }
+      } catch {
+        // ignore
+      }
     }
   }
 
   let cleanedText = rawText.replace(regex, '').trim();
 
   if (searchQueries.length > 0) {
-    const summaries: string[] = [];
     for (const q of searchQueries) {
       try {
         const res = await fetch('/api/web-search', {
@@ -115,15 +166,16 @@ export async function processAssistantTools(
         });
         const data = await res.json();
         if (data.ok && data.summary) {
-          summaries.push(`Web (${q}): ${data.summary}`);
+          extraOutput.push(`Web (${q}): ${data.summary}`);
         }
       } catch {
-        // ignore network error
+        // ignore
       }
     }
-    if (summaries.length > 0) {
-      cleanedText = `${cleanedText}\n\n${summaries.join('\n')}`.trim();
-    }
+  }
+
+  if (extraOutput.length > 0) {
+    cleanedText = `${cleanedText}\n\n${extraOutput.join('\n\n')}`.trim();
   }
 
   return {

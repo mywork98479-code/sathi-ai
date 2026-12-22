@@ -1,5 +1,6 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 
@@ -8,7 +9,6 @@ let tray = null;
 let serverProc = null;
 
 function createOrbIcon() {
-  // 16x16 RGBA raw pixel buffer -> nativeImage (no external icon file required)
   const size = 16;
   const buf = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -18,10 +18,10 @@ function createOrbIcon() {
       const dist = Math.sqrt(dx * dx + dy * dy);
       const idx = (y * size + x) * 4;
       if (dist <= 6.8) {
-        buf[idx] = 124;     // R
-        buf[idx + 1] = 92;  // G
-        buf[idx + 2] = 255; // B
-        buf[idx + 3] = 255; // A
+        buf[idx] = 124;
+        buf[idx + 1] = 92;
+        buf[idx + 2] = 255;
+        buf[idx + 3] = 255;
       } else {
         buf[idx + 3] = 0;
       }
@@ -30,7 +30,7 @@ function createOrbIcon() {
   return nativeImage.createFromBuffer(buf, { width: size, height: size });
 }
 
-function waitForServer(url, retries = 30) {
+function waitForServer(url, retries = 45) {
   return new Promise((resolve, reject) => {
     const attempt = (left) => {
       http
@@ -48,7 +48,18 @@ function waitForServer(url, retries = 30) {
 }
 
 function startBackend() {
-  const serverPath = path.join(__dirname, '..', 'server', 'index.mjs');
+  const rootDir = path.join(__dirname, '..');
+  const venvPython = path.join(rootDir, '.venv', 'Scripts', 'python.exe');
+  if (fs.existsSync(venvPython)) {
+    serverProc = spawn(
+      venvPython,
+      ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '3001'],
+      { cwd: rootDir, stdio: 'ignore' }
+    );
+    return;
+  }
+
+  const serverPath = path.join(rootDir, 'server', 'index.mjs');
   serverProc = spawn(process.execPath, [serverPath], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: '3001' },
     stdio: 'ignore',
@@ -57,16 +68,22 @@ function startBackend() {
 
 async function createWindow() {
   const icon = createOrbIcon();
+  const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
+  const winW = 430;
+  const winH = 680;
+
   win = new BrowserWindow({
-    width: 460,
-    height: 700,
-    minWidth: 360,
-    minHeight: 520,
+    width: winW,
+    height: winH,
+    x: Math.max(0, screenW - winW - 24),
+    y: Math.max(0, screenH - winH - 24),
+    minWidth: 340,
+    minHeight: 500,
     frame: false,
-    transparent: false,
+    transparent: true,
     alwaysOnTop: true,
     resizable: true,
-    backgroundColor: '#0b0d14',
+    hasShadow: true,
     icon,
     webPreferences: {
       contextIsolation: true,
@@ -74,8 +91,8 @@ async function createWindow() {
     },
   });
 
-  await waitForServer('http://localhost:3001/api/health');
-  await win.loadURL('http://localhost:3001');
+  await waitForServer('http://127.0.0.1:3001/api/health');
+  await win.loadURL('http://127.0.0.1:3001');
 
   win.on('close', (e) => {
     if (!app.isQuiting) {
@@ -88,7 +105,7 @@ async function createWindow() {
 function createTray() {
   const icon = createOrbIcon();
   tray = new Tray(icon);
-  tray.setToolTip('Sathi AI');
+  tray.setToolTip('Sathi AI — Jarvis-Her');
 
   const toggleWindow = () => {
     if (!win) return;

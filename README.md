@@ -1,36 +1,49 @@
-# Sathi AI
+# Sathi AI (Jarvis-Her)
 
-> A customizable, voice-first AI companion with user-created avatars, editable memory, and optional assistant tools.
+> A customizable, local-first, voice-first AI companion with one-click Photo-to-Avatar, Neural Female Voices, Editable SQLite Memory, and Jarvis PC/MCP Tools — built for **Hinglish & English**.
 
-## Vision
+<!-- Demo GIF placeholder: record a 15-20s clip showing photo upload -> live talking avatar -->
+![Sathi AI Demo](./docs/demo-placeholder.gif)
 
-**Sathi AI** is a local-first, voice-first AI companion built for natural **Hinglish and English** conversations. Instead of a static text box, Sathi AI combines a customizable visual avatar, low-latency voice conversation with barge-in, transparent user-editable memory, and optional assistant/MCP tools.
+## Features
 
-## Planned Features
+- **AuraOS / Jarvis-Her Floating Widget:** Transparent, glassmorphic, always-on-top Electron desktop widget with drag-to-move and Windows System Tray icon.
+- **One-Click Photo → Live Avatar:** Upload any PNG/JPG/WEBP photo in Settings; renders idle breathing/glow + talking waveform, with an optional **LivePortrait / MuseTalk** GPU hook.
+- **Realistic Expressive Female Voice + Barge-in:**
+  - Free **Edge-TTS Neural Voices** (`Swara` Hinglish/Hindi, `Neerja` Indian English, `Jenny`, `Aria`)
+  - Optional **OpenAI TTS (`nova`/`shimmer`)** & 5–10s custom voice sample upload
+  - **Barge-in:** Tap mic or avatar while Sathi is speaking to interrupt immediately.
+- **Multi-Provider AI Brain:** Google Gemini (`gemini-3.5-flash-lite`), OpenAI (`gpt-4o-mini`), or 100% offline **Ollama** (`llama3.2`).
+- **Editable SQLite Memory & Personas:** Presets (`Caring AI GF + Jarvis`, `Jarvis Productivity`, `Funny Bestie`, `Custom`) + Mood/Warmth Slider + full Memory & Reminders CRUD UI.
+- **Jarvis PC & Web Tools:** Open local apps (`notepad`, `calc`, `explorer`, `chrome`, `vscode`, `spotify`), search local files, DuckDuckGo web search, and open URLs.
 
-- **Real-Time Voice Conversation:** Mic capture → STT → streaming LLM → expressive TTS with barge-in support.
-- **Multi-Provider AI Brain (BYOK & Local-First):** Switch between OpenAI, Gemini, or local Ollama models.
-- **User-Created Avatars:** Upload a photo (PNG/JPG) or generate a stylized avatar with idle & talking animations synced to voice audio.
-- **Editable Long-Term Memory:** Local memory store with a dedicated UI to view, add, edit, and delete remembered facts.
-- **Personas & Mood Controls:** Built-in presets (Caring Companion, Productivity Coach, Funny Bestie, Jarvis) plus custom system prompts.
-- **Optional Assistant Tools:** Toggleable built-in tools (notes, reminders) and pluggable MCP (Model Context Protocol) integrations.
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["Electron / React Glass Widget"] -->|"SSE / REST"| API["FastAPI Backend (backend/main.py)"]
+  API --> LLM["Providers: Gemini / OpenAI / Ollama"]
+  API --> VOICE["Voice Engine (Edge-TTS / OpenAI / Whisper hook)"]
+  API --> AVATAR["Avatar Engine (Photo + LivePortrait hook)"]
+  API --> DB["SQLite (.data/sathi.db)"]
+  API --> TOOLS["Jarvis Tools (Apps, Files, Web Search)"]
+```
 
 ## Quickstart
 
 ```bash
+# 1. Install frontend & Electron dependencies
 npm install
-npm run dev
+
+# 2. Create Python venv & install FastAPI + Edge-TTS
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+
+# 3. Build & launch floating desktop widget
+npm run desktop
 ```
 
-Open `http://localhost:5173`, click **Settings**, choose **Google Gemini**, **OpenAI**, or **Ollama (Local)**, and start chatting.
-
-## Roadmap
-
-1. **Phase 1:** Foundation & Multi-Provider Brain
-2. **Phase 2:** Real-Time Voice Pipeline (STT, TTS, Barge-in)
-3. **Phase 3:** User-Created Avatars & Companion UI
-4. **Phase 4:** Editable Memory & Personas
-5. **Phase 5:** Optional Assistant Tools & MCP
+Or on Windows, double-click **`Run-Sathi-AI.bat`**!
 
 ## Privacy & Consent Notice
 

@@ -1,0 +1,232 @@
+import json
+from pathlib import Path
+from typing import Any
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .avatar_engine import get_saved_avatar_path, save_uploaded_avatar
+from .db import (
+    DATA_DIR,
+    add_memory,
+    add_reminder,
+    delete_memory,
+    delete_reminder,
+    init_db,
+    list_memories,
+    list_reminders,
+    load_settings,
+    save_settings,
+    toggle_reminder,
+    update_memory,
+)
+from .providers import stream_chat_completion
+from .tools_engine import open_local_app, search_local_files, web_search
+from .voice_engine import (
+    VOICE_PRESETS,
+    save_voice_sample,
+    synthesize_edge_tts,
+    synthesize_openai_tts,
+    transcribe_audio_if_available,
+)
+
+init_db()
+
+app = FastAPI(title="Sathi AI (Jarvis-Her Backend)", version="2.0.0")
+DIST_DIR = Path(__file__).resolve().parent.parent / "dist"
+
+
+class ChatRequest(BaseModel):
+    config: dict[str, Any]
+    messages: list[dict[str, str]]
+    systemPrompt: str = ""
+
+
+class TestConnectionRequest(BaseModel):
+    config: dict[str, Any]
+
+
+class TtsRequest(BaseModel):
+    text: str
+    mode: str = "edge"
+    preset: str = "swara-sweet"
+    apiKey: str = ""
+    baseUrl: str = "https://api.openai.com/v1"
+    openaiVoice: str = "nova"
+
+
+class TextBody(BaseModel):
+    text: str
+
+
+class ToolRunRequest(BaseModel):
+    tool: str
+    arg: str = ""
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    return {"ok": True, "service": "sathi-ai-fastapi", "version": "2.0.0"}
+
+
+@app.get("/api/settings")
+def get_settings() -> dict[str, Any]:
+    return load_settings()
+
+
+@app.post("/api/settings")
+def post_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    return save_settings(payload)
+
+
+@app.post("/api/chat")
+async def chat_stream(req: ChatRequest) -> StreamingResponse:
+    async def event_gen():
+        try:
+            async for token in stream_chat_completion(
+                req.config, req.messages, req.systemPrompt
+            ):
+                yield f"data: {json.dumps({'type': 'token', 'text': token})}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+
+    return StreamingResponse(event_gen(), media_type="text/event-stream")
+
+
+@app.post("/api/test-connection")
+async def test_connection(req: TestConnectionRequest) -> dict[str, Any]:
+    try:
+        sample = ""
+        async for token in stream_chat_completion(
+            req.config,
+            [{"role": "user", "content": 'Say "ok" in one word.'}],
+            "Reply concisely.",
+        ):
+            sample += token
+        return {"ok": True, "sample": sample.strip()[:60]}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/voice/presets")
+def voice_presets() -> dict[str, Any]:
+    return VOICE_PRESETS
+
+
+@app.post("/api/tts")
+async def tts(req: TtsRequest) -> Response:
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Missing text")
+    try:
+        if req.mode == "openai" and req.apiKey.strip():
+            audio = await synthesize_openai_tts(
+                req.text, req.apiKey, req.baseUrl, req.openaiVoice
+            )
+        else:
+            audio = await synthesize_edge_tts(req.text, req.preset)
+        return Response(content=audio, media_type="audio/mpeg")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post("/api/voice/sample")
+async def upload_voice_sample(file: UploadFile = File(...)) -> dict[str, Any]:
+    raw = await file.read()
+    ext = Path(file.filename or "sample.wav").suffix or ".wav"
+    saved = save_voice_sample(raw, ext)
+    return {"ok": True, "path": str(saved), "bytes": len(raw)}
+
+
+@app.post("/api/voice/stt")
+async def stt(file: UploadFile = File(...), language: str = "en") -> dict[str, Any]:
+    raw = await file.read()
+    tmp = DATA_DIR / "stt_input.wav"
+    tmp.write_bytes(raw)
+    return transcribe_audio_if_available(tmp, language=language)
+
+
+@app.post("/api/avatar/upload")
+async def upload_avatar(file: UploadFile = File(...)) -> dict[str, Any]:
+    raw = await file.read()
+    saved = save_uploaded_avatar(raw, file.filename or "avatar.png")
+    return {"ok": True, "url": "/api/avatar/current", "filename": saved.name}
+
+
+@app.get("/api/avatar/current")
+def current_avatar():
+    p = get_saved_avatar_path()
+    if not p:
+        raise HTTPException(status_code=404, detail="No custom avatar uploaded")
+    return FileResponse(p)
+
+
+@app.get("/api/memories")
+def api_list_memories() -> list[dict[str, Any]]:
+    return list_memories()
+
+
+@app.post("/api/memories")
+def api_add_memory(body: TextBody) -> dict[str, Any]:
+    return add_memory(body.text)
+
+
+@app.put("/api/memories/{mem_id}")
+def api_update_memory(mem_id: str, body: TextBody) -> dict[str, Any]:
+    return {"ok": update_memory(mem_id, body.text)}
+
+
+@app.delete("/api/memories/{mem_id}")
+def api_delete_memory(mem_id: str) -> dict[str, Any]:
+    return {"ok": delete_memory(mem_id)}
+
+
+@app.get("/api/reminders")
+def api_list_reminders() -> list[dict[str, Any]]:
+    return list_reminders()
+
+
+@app.post("/api/reminders")
+def api_add_reminder(body: TextBody) -> dict[str, Any]:
+    return add_reminder(body.text)
+
+
+@app.post("/api/reminders/{rem_id}/toggle")
+def api_toggle_reminder(rem_id: str) -> dict[str, Any]:
+    return {"ok": toggle_reminder(rem_id)}
+
+
+@app.delete("/api/reminders/{rem_id}")
+def api_delete_reminder(rem_id: str) -> dict[str, Any]:
+    return {"ok": delete_reminder(rem_id)}
+
+
+@app.post("/api/web-search")
+async def api_web_search(body: dict[str, Any]) -> dict[str, Any]:
+    return await web_search(str(body.get("query") or ""))
+
+
+@app.post("/api/tools/run")
+async def api_run_tool(req: ToolRunRequest) -> dict[str, Any]:
+    if req.tool == "open_app":
+        return open_local_app(req.arg)
+    if req.tool == "search_files":
+        return search_local_files(req.arg)
+    if req.tool == "web_search":
+        return await web_search(req.arg)
+    return {"ok": False, "error": f"Unknown tool: {req.tool}"}
+
+
+if (DIST_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="assets")
+
+
+@app.get("/{full_path:path}")
+def serve_spa(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not found")
+    index_file = DIST_DIR / "index.html"
+    if index_file.exists():
+        return FileResponse(index_file)
+    return {"ok": True, "message": "Frontend not built yet. Run npm run build."}

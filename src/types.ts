@@ -2,16 +2,24 @@ export type ProviderId = 'openai' | 'gemini' | 'ollama';
 
 export type PersonaId = 'gf-jarvis' | 'jarvis-pro' | 'funny-bestie' | 'custom';
 
-export type TtsMode = 'browser' | 'openai';
+export type TtsMode = 'edge' | 'browser' | 'openai';
+
+export type EdgeVoicePreset =
+  | 'swara-sweet'
+  | 'neerja-warm'
+  | 'jenny-energetic'
+  | 'aria-calm';
 
 export interface VoiceConfig {
   enabled: boolean;
   ttsMode: TtsMode;
+  edgePreset: EdgeVoicePreset;
   browserVoiceName: string;
   openaiVoice: 'nova' | 'shimmer' | 'alloy' | 'echo' | 'fable' | 'onyx';
   rate: number;
   pitch: number;
   sttLang: 'en-IN' | 'hi-IN' | 'en-US';
+  voiceSampleName?: string;
 }
 
 export interface EnabledTools {
@@ -19,6 +27,7 @@ export interface EnabledTools {
   reminders: boolean;
   webSearch: boolean;
   openUrl: boolean;
+  pcControl: boolean;
 }
 
 export interface ProviderConfig {
@@ -28,8 +37,10 @@ export interface ProviderConfig {
   model: string;
   companionName: string;
   personaId: PersonaId;
+  moodWarmth: number;
   systemPrompt: string;
   avatarDataUrl: string;
+  livePortraitUrl: string;
   voice: VoiceConfig;
   tools: EnabledTools;
 }
