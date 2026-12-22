@@ -15,6 +15,15 @@
 - **Personas & Mood Controls:** Built-in presets (Caring Companion, Productivity Coach, Funny Bestie, Jarvis) plus custom system prompts.
 - **Optional Assistant Tools:** Toggleable built-in tools (notes, reminders) and pluggable MCP (Model Context Protocol) integrations.
 
+## Quickstart
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`, click **Settings**, choose **Google Gemini**, **OpenAI**, or **Ollama (Local)**, and start chatting.
+
 ## Roadmap
 
 1. **Phase 1:** Foundation & Multi-Provider Brain
