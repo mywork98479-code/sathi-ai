@@ -36,7 +36,7 @@ import {
 import { SettingsModal } from './components/SettingsModal';
 import { AvatarStage } from './components/AvatarStage';
 import { MemoryPanel } from './components/MemoryPanel';
-import { LunaHarnessDrawer } from './components/LunaHarnessDrawer';
+import { SathiHarnessDrawer } from './components/SathiHarnessDrawer';
 
 const STARTERS = [
   'Hey Sathi! Aaj mera mood thoda off hai, kuch sweet aur motivating bolo.',
@@ -267,7 +267,7 @@ export function App() {
           <button
             className={`btn small ${showHud ? 'primary' : 'secondary'}`}
             onClick={() => setShowHud((v) => !v)}
-            title="Toggle Luna HUD"
+            title="Toggle Sathi AI HUD"
           >
             HUD
           </button>
@@ -315,7 +315,7 @@ export function App() {
       </header>
 
       {showHud && (
-        <LunaHarnessDrawer
+        <SathiHarnessDrawer
           memoriesCount={memories.length}
           remindersCount={reminders.filter((r) => !r.done).length}
           speaking={speaking}

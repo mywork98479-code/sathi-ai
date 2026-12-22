@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X, Code2 } from 'lucide-react';
 import { EmotionState } from '../types';
 
-interface LunaHarnessDrawerProps {
+interface SathiHarnessDrawerProps {
   memoriesCount: number;
   remindersCount: number;
   speaking: boolean;
@@ -19,7 +19,7 @@ interface LunaHarnessDrawerProps {
   onMcpResult: (msg: string) => void;
 }
 
-export function LunaHarnessDrawer({
+export function SathiHarnessDrawer({
   memoriesCount,
   remindersCount,
   speaking,
@@ -34,7 +34,7 @@ export function LunaHarnessDrawer({
   onBargeIn,
   onDreamConsolidate,
   onMcpResult,
-}: LunaHarnessDrawerProps) {
+}: SathiHarnessDrawerProps) {
   const [gateThreshold, setGateThreshold] = useState(0.72);
   const [consolidatedCount, setConsolidatedCount] = useState(3);
   const [pendingApproval, setPendingApproval] = useState<{
@@ -77,9 +77,9 @@ export function LunaHarnessDrawer({
   };
 
   return (
-    <div className="luna-drawer">
-      <div className="luna-row">
-        <div className="luna-controls">
+    <div className="sathi-drawer">
+      <div className="sathi-row">
+        <div className="sathi-controls">
           <button
             type="button"
             className={`btn small ${listening ? 'danger' : 'secondary'}`}
@@ -113,15 +113,15 @@ export function LunaHarnessDrawer({
           </button>
         </div>
 
-        <div className="luna-counters">
+        <div className="sathi-counters">
           <span>Working: {remindersCount}</span>
           <span>Episodic: {memoriesCount}</span>
           <span>Consolidated: {consolidatedCount}</span>
         </div>
       </div>
 
-      <div className="luna-row">
-        <label className="luna-slider">
+      <div className="sathi-row">
+        <label className="sathi-slider">
           <span>Gate: {gateThreshold.toFixed(2)}</span>
           <input
             type="range"
@@ -132,7 +132,7 @@ export function LunaHarnessDrawer({
             onChange={(e) => setGateThreshold(Number(e.target.value))}
           />
         </label>
-        <label className="luna-slider">
+        <label className="sathi-slider">
           <span>Mood: {Math.round(warmth * 100)}%</span>
           <input
             type="range"
@@ -143,7 +143,7 @@ export function LunaHarnessDrawer({
             onChange={(e) => onWarmthChange(Number(e.target.value))}
           />
         </label>
-        <label className="luna-slider">
+        <label className="sathi-slider">
           <span>Emotion:</span>
           <select
             className="emotion-select"
@@ -159,7 +159,7 @@ export function LunaHarnessDrawer({
             )}
           </select>
         </label>
-        <div className="luna-mcp-btns">
+        <div className="sathi-mcp-btns">
           <button
             type="button"
             className="btn small secondary"

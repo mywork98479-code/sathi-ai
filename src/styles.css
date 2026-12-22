@@ -711,14 +711,14 @@ body,
 }
 
 
-/* Luna HUD Drawer & MCP Approval Banner */
+/* Sathi AI HUD Drawer & MCP Approval Banner */
 .avatar-canvas {
   display: block;
   width: 46px;
   height: 46px;
 }
 
-.luna-drawer {
+.sathi-drawer {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
   background: rgba(18, 22, 36, 0.72);
@@ -727,7 +727,7 @@ body,
   gap: 8px;
 }
 
-.luna-row {
+.sathi-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -735,14 +735,14 @@ body,
   gap: 8px;
 }
 
-.luna-controls,
-.luna-mcp-btns {
+.sathi-controls,
+.sathi-mcp-btns {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.luna-counters {
+.sathi-counters {
   display: flex;
   gap: 10px;
   font-size: 0.75rem;
@@ -750,7 +750,7 @@ body,
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.luna-slider {
+.sathi-slider {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -758,7 +758,7 @@ body,
   color: var(--muted);
 }
 
-.luna-slider input[type='range'] {
+.sathi-slider input[type='range'] {
   width: 84px;
   accent-color: var(--accent);
 }

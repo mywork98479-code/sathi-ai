@@ -21,7 +21,7 @@
 
 ```mermaid
 graph LR
-  UI[Electron and React Luna HUD] --> API[FastAPI Backend]
+  UI[Electron and React Sathi AI HUD] --> API[FastAPI Backend]
   API --> LLM[Gemini, OpenAI, or Ollama]
   API --> VOICE[Edge-TTS and Whisper Hook]
   API --> AVATAR[Photo Avatar and MuseTalk Hook]
@@ -31,7 +31,7 @@ graph LR
 
 ### Key Modules
 
-- **Frontend (`src/` & `electron/`):** Transparent always-on-top Electron widget, Embodied Canvas (`AvatarStage.tsx`), Luna Harness HUD (`LunaHarnessDrawer.tsx`), and Settings (`SettingsModal.tsx`).
+- **Frontend (`src/` & `electron/`):** Transparent always-on-top Electron widget, Embodied Canvas (`AvatarStage.tsx`), Sathi AI Harness HUD (`SathiHarnessDrawer.tsx`), and Settings (`SettingsModal.tsx`).
 - **Backend (`backend/`):** FastAPI (`main.py`), multi-provider streaming (`providers.py`), Edge-TTS neural voice (`voice_engine.py`), Photo/LivePortrait/MuseTalk (`avatar_engine.py`), SQLite memory (`db.py`), Windows DPAPI encrypted vault (`vault.py`), MCP approval guard (`mcp_guard.py`), and coding/app scaffolder (`automation_engine.py`).
 
 ## Quickstart
