@@ -2,6 +2,15 @@ export type ProviderId = 'openai' | 'gemini' | 'ollama';
 
 export type PersonaId = 'gf-jarvis' | 'jarvis-pro' | 'funny-bestie' | 'custom';
 
+export type EmotionState =
+  | 'caring'
+  | 'happy'
+  | 'playful'
+  | 'excited'
+  | 'focused'
+  | 'empathy'
+  | 'neutral';
+
 export type TtsMode = 'edge' | 'browser' | 'openai';
 
 export type EdgeVoicePreset =

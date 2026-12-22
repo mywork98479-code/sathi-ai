@@ -11,7 +11,7 @@ import {
   VolumeX,
   Brain,
 } from 'lucide-react';
-import { ChatMessage, MemoryItem, ProviderConfig, ReminderItem } from './types';
+import { ChatMessage, EmotionState, MemoryItem, ProviderConfig, ReminderItem } from './types';
 import {
   loadConfig,
   loadMemories,
@@ -55,6 +55,7 @@ export function App() {
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
   const [dreaming, setDreaming] = useState(false);
+  const [emotion, setEmotion] = useState<EmotionState>('caring');
   const [showHud, setShowHud] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -146,7 +147,10 @@ export function App() {
         history.map((m) => ({ role: m.role, content: m.content })),
         (token) => {
           rawReply += token;
-          const display = rawReply.replace(/\[TOOL:[^\]]*\]?/g, '').trim();
+          const display = rawReply
+            .replace(/\[TOOL:[^\]]*\]?/g, '')
+            .replace(/\[EMOTION:[^\]]*\]?/gi, '')
+            .trim();
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantId ? { ...m, content: display } : m
@@ -158,6 +162,9 @@ export function App() {
       );
 
       const toolResult = await processAssistantTools(rawReply, config);
+      if (toolResult.emotion) {
+        setEmotion(toolResult.emotion);
+      }
       if (toolResult.newMemories.length > 0) {
         setMemories((prev) => [
           ...prev,
@@ -248,6 +255,7 @@ export function App() {
           listening={listening}
           thinking={streaming}
           dreaming={dreaming}
+          emotion={emotion}
           personaLabel={PERSONA_PRESETS[config.personaId]?.label || 'Custom'}
           onStopSpeaking={() => {
             stopSpeaking();
@@ -313,7 +321,9 @@ export function App() {
           speaking={speaking}
           listening={listening}
           dreaming={dreaming}
+          emotion={emotion}
           warmth={config.moodWarmth}
+          onEmotionChange={setEmotion}
           onWarmthChange={(v) => handleSaveConfig({ ...config, moodWarmth: v })}
           onToggleMic={handleToggleMic}
           onSpeakSample={() =>

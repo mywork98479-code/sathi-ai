@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .avatar_engine import get_saved_avatar_path, save_uploaded_avatar
+from .automation_engine import run_approved_shell, scaffold_app, write_project_file
 from .mcp_guard import McpGuard
 from .vault import ApiKeyVault
 from .db import (
@@ -259,6 +260,39 @@ def api_mcp_execute(body: dict[str, Any]) -> dict[str, Any]:
         dict(body.get("args") or {}),
         bool(body.get("approved", False)),
     )
+
+
+@app.post("/api/coding/scaffold")
+def api_coding_scaffold(body: dict[str, Any]) -> dict[str, Any]:
+    name = str(body.get("name") or "sathi-app")
+    template = str(body.get("template") or "html-tailwind")
+    try:
+        return scaffold_app(name, template)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/coding/write")
+def api_coding_write(body: dict[str, Any]) -> dict[str, Any]:
+    rel_path = str(body.get("path") or "")
+    content = str(body.get("content") or "")
+    if not rel_path:
+        raise HTTPException(status_code=400, detail="Missing path")
+    try:
+        return write_project_file(rel_path, content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/automation/shell")
+def api_automation_shell(body: dict[str, Any]) -> dict[str, Any]:
+    cmd = str(body.get("command") or "").strip()
+    approved = bool(body.get("approved", False))
+    cwd = str(body.get("cwd") or "")
+    guard = mcp_guard.evaluate_tool_call("pc-automation", "shell", {"command": cmd}, approved=approved)
+    if not guard.get("ok"):
+        return guard
+    return run_approved_shell(cmd, cwd)
 
 
 if (DIST_DIR / "assets").exists():

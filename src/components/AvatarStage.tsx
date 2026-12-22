@@ -1,4 +1,15 @@
 import { useEffect, useRef } from 'react';
+import { EmotionState } from '../types';
+
+const EMOTION_COLORS: Record<EmotionState, string> = {
+  caring: '#f472b6',
+  happy: '#35d0ba',
+  playful: '#f59e0b',
+  excited: '#22c55e',
+  focused: '#7c5cff',
+  empathy: '#60a5fa',
+  neutral: '#9aa3b8',
+};
 
 interface AvatarStageProps {
   name: string;
@@ -7,6 +18,7 @@ interface AvatarStageProps {
   listening: boolean;
   thinking: boolean;
   dreaming?: boolean;
+  emotion?: EmotionState;
   personaLabel: string;
   onStopSpeaking: () => void;
 }
@@ -18,6 +30,7 @@ export function AvatarStage({
   listening,
   thinking,
   dreaming = false,
+  emotion = 'caring',
   personaLabel,
   onStopSpeaking,
 }: AvatarStageProps) {
@@ -51,7 +64,7 @@ export function AvatarStage({
         ? '#35d0ba'
         : dreaming
           ? '#f59e0b'
-          : '#7c5cff';
+          : EMOTION_COLORS[emotion] || '#7c5cff';
 
       // Outer animated aura ring
       ctx.beginPath();
@@ -95,7 +108,7 @@ export function AvatarStage({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [speaking, listening, dreaming]);
+  }, [speaking, listening, dreaming, emotion]);
 
   const statusText = dreaming
     ? 'Dreaming · Consolidating memory...'
@@ -123,6 +136,9 @@ export function AvatarStage({
         <div className="avatar-title-row">
           <span className="avatar-name">{name}</span>
           <span className="persona-pill">{personaLabel}</span>
+          <span className="emotion-pill" style={{ borderColor: EMOTION_COLORS[emotion] }}>
+            {emotion}
+          </span>
         </div>
         <div className="avatar-status">
           <span

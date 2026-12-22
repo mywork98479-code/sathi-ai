@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X } from 'lucide-react';
+import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X, Code2 } from 'lucide-react';
+import { EmotionState } from '../types';
 
 interface LunaHarnessDrawerProps {
   memoriesCount: number;
@@ -7,7 +8,9 @@ interface LunaHarnessDrawerProps {
   speaking: boolean;
   listening: boolean;
   dreaming: boolean;
+  emotion: EmotionState;
   warmth: number;
+  onEmotionChange: (e: EmotionState) => void;
   onWarmthChange: (v: number) => void;
   onToggleMic: () => void;
   onSpeakSample: () => void;
@@ -22,7 +25,9 @@ export function LunaHarnessDrawer({
   speaking,
   listening,
   dreaming,
+  emotion,
   warmth,
+  onEmotionChange,
   onWarmthChange,
   onToggleMic,
   onSpeakSample,
@@ -53,6 +58,21 @@ export function LunaHarnessDrawer({
       onMcpResult(data.ok ? `MCP executed: ${tool}` : `MCP denied: ${tool}`);
     } catch {
       setPendingApproval({ server, tool });
+    }
+  };
+
+  const triggerScaffold = async (template: string) => {
+    const name = `sathi-${template.split('-')[0]}-app`;
+    try {
+      const res = await fetch('/api/coding/scaffold', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, template }),
+      });
+      const data = await res.json();
+      onMcpResult(data.ok ? `Created app at ${data.app_dir}` : 'App scaffold failed');
+    } catch {
+      onMcpResult('Failed to reach coding service');
     }
   };
 
@@ -123,20 +143,50 @@ export function LunaHarnessDrawer({
             onChange={(e) => onWarmthChange(Number(e.target.value))}
           />
         </label>
+        <label className="luna-slider">
+          <span>Emotion:</span>
+          <select
+            className="emotion-select"
+            value={emotion}
+            onChange={(e) => onEmotionChange(e.target.value as EmotionState)}
+          >
+            {(['caring', 'happy', 'playful', 'excited', 'focused', 'empathy', 'neutral'] as EmotionState[]).map(
+              (em) => (
+                <option key={em} value={em}>
+                  {em}
+                </option>
+              )
+            )}
+          </select>
+        </label>
         <div className="luna-mcp-btns">
+          <button
+            type="button"
+            className="btn small secondary"
+            onClick={() => triggerScaffold('html-tailwind')}
+          >
+            <Code2 size={13} /> Build Web App
+          </button>
+          <button
+            type="button"
+            className="btn small secondary"
+            onClick={() => triggerScaffold('python-fastapi')}
+          >
+            <Code2 size={13} /> Build FastAPI
+          </button>
           <button
             type="button"
             className="btn small ghost"
             onClick={() => triggerGuardedTool('filesystem', 'shell')}
           >
-            <ShieldAlert size={13} /> Test Shell Guard
+            <ShieldAlert size={13} /> Shell Guard
           </button>
           <button
             type="button"
             className="btn small ghost"
             onClick={() => triggerGuardedTool('mail', 'send_email')}
           >
-            <ShieldAlert size={13} /> Test Email Guard
+            <ShieldAlert size={13} /> Email Guard
           </button>
         </div>
       </div>

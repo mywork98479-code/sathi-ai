@@ -1,4 +1,4 @@
-import { MemoryItem, ProviderConfig, ReminderItem } from '../types';
+import { EmotionState, MemoryItem, ProviderConfig, ReminderItem } from '../types';
 
 export function buildCompanionSystemPrompt(
   config: ProviderConfig,
@@ -58,9 +58,14 @@ export function buildCompanionSystemPrompt(
   if (config.tools.pcControl) {
     toolLines.push(
       '- Open local app (notepad, calc, explorer, chrome, edge, vscode, spotify): [TOOL:open_app app="<name>"]',
-      '- Search local files: [TOOL:search_files query="<filename>"]'
+      '- Search local files: [TOOL:search_files query="<filename>"]',
+      '- Scaffold a new app in workspace (html-tailwind, python-fastapi, node-cli): [TOOL:scaffold_app name="<app-name>" template="html-tailwind"]'
     );
   }
+
+  parts.push(
+    'Express your emotion naturally and tag your reply end with [EMOTION:caring|happy|playful|excited|focused|empathy|neutral].'
+  );
 
   if (toolLines.length > 0) {
     parts.push(
@@ -74,6 +79,7 @@ export function buildCompanionSystemPrompt(
 
 export interface ToolExecutionResult {
   cleanedText: string;
+  emotion: EmotionState | null;
   usedLabels: string[];
   newMemories: string[];
   newReminders: string[];
@@ -90,7 +96,10 @@ export async function processAssistantTools(
   const searchQueries: string[] = [];
   const extraOutput: string[] = [];
 
-  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files)\s+([^\]]+)\]/g;
+  const emotionMatch = rawText.match(/\[EMOTION:(caring|happy|playful|excited|focused|empathy|neutral)\]/i);
+  const emotion = (emotionMatch?.[1]?.toLowerCase() as EmotionState) || null;
+
+  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app)\s+([^\]]+)\]/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(rawText)) !== null) {
@@ -151,10 +160,30 @@ export async function processAssistantTools(
       } catch {
         // ignore
       }
+    } else if (tool === 'scaffold_app' && config.tools.pcControl) {
+      const tplMatch = attrs.match(/template="([^"]+)"/);
+      const nameMatch = attrs.match(/name="([^"]+)"/);
+      const appName = nameMatch?.[1]?.trim() || val;
+      const template = tplMatch?.[1]?.trim() || 'html-tailwind';
+      try {
+        const res = await fetch('/api/coding/scaffold', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: appName, template }),
+        });
+        const data = await res.json();
+        usedLabels.push(data.ok ? `Built ${template} app: ${appName}` : `Build failed`);
+        if (data.app_dir) extraOutput.push(`App created at: ${data.app_dir}`);
+      } catch {
+        // ignore
+      }
     }
   }
 
-  let cleanedText = rawText.replace(regex, '').trim();
+  let cleanedText = rawText
+    .replace(regex, '')
+    .replace(/\[EMOTION:[^\]]+\]/gi, '')
+    .trim();
 
   if (searchQueries.length > 0) {
     for (const q of searchQueries) {
@@ -180,6 +209,7 @@ export async function processAssistantTools(
 
   return {
     cleanedText,
+    emotion,
     usedLabels,
     newMemories,
     newReminders,

@@ -780,3 +780,22 @@ body,
   display: flex;
   gap: 6px;
 }
+
+
+.emotion-pill {
+  font-size: 0.68rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-transform: capitalize;
+}
+
+.emotion-select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 6px;
+  color: var(--text);
+  font-size: 0.76rem;
+}

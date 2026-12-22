@@ -25,3 +25,13 @@ def test_sqlite_memory_crud():
     all_items = list_memories()
     assert any(m["id"] == item["id"] for m in all_items)
     assert delete_memory(item["id"]) is True
+
+
+def test_coding_scaffold_and_path_guard(tmp_path):
+    from backend.automation_engine import scaffold_app, safe_workspace_path
+    import pytest
+
+    res = scaffold_app("demo-app", "html-tailwind")
+    assert res["ok"] is True
+    with pytest.raises(ValueError):
+        safe_workspace_path("../../outside.txt")
