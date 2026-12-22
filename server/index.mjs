@@ -13,7 +13,7 @@ function readJsonBody(req) {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 2 * 1024 * 1024) {
+      if (raw.length > 5 * 1024 * 1024) {
         reject(new Error('Request body too large'));
       }
     });
@@ -78,6 +78,83 @@ const server = http.createServer(async (req, res) => {
       if (!res.writableEnded) res.end();
     }
     return;
+  }
+
+  if (req.method === 'POST' && req.url === '/api/tts') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+
+    const { apiKey, baseUrl, voice, text } = body;
+    if (!apiKey || !text) {
+      return sendJson(res, 400, { error: 'Missing apiKey or text' });
+    }
+
+    const root = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    try {
+      const ttsRes = await fetch(`${root}/audio/speech`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'tts-1',
+          voice: voice || 'nova',
+          input: text.slice(0, 1500),
+          response_format: 'mp3',
+        }),
+      });
+
+      if (!ttsRes.ok) {
+        const msg = await ttsRes.text().catch(() => '');
+        return sendJson(res, ttsRes.status, { error: msg || 'TTS request failed' });
+      }
+
+      const buf = Buffer.from(await ttsRes.arrayBuffer());
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Content-Length': buf.length,
+      });
+      return res.end(buf);
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  if (req.method === 'POST' && req.url === '/api/web-search') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+
+    const query = (body.query || '').trim();
+    if (!query) return sendJson(res, 400, { error: 'Missing query' });
+
+    try {
+      const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
+      const ddg = await fetch(url);
+      const data = await ddg.json();
+      const abstract = data.AbstractText || '';
+      const related = Array.isArray(data.RelatedTopics)
+        ? data.RelatedTopics.slice(0, 3)
+            .map((t) => t?.Text)
+            .filter(Boolean)
+            .join(' | ')
+        : '';
+      return sendJson(res, 200, {
+        ok: true,
+        summary: abstract || related || 'No instant summary found.',
+        sourceUrl: data.AbstractURL || '',
+      });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
   }
 
   if (req.method === 'POST' && req.url === '/api/test-connection') {

@@ -1,37 +1,78 @@
 import { useEffect, useRef, useState } from 'react';
-import { Settings, Send, Square, Trash2, Sparkles } from 'lucide-react';
-import { ChatMessage, ProviderConfig } from './types';
+import {
+  Settings,
+  Send,
+  Square,
+  Trash2,
+  Sparkles,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Brain,
+} from 'lucide-react';
+import { ChatMessage, MemoryItem, ProviderConfig, ReminderItem } from './types';
 import {
   loadConfig,
+  loadMemories,
   loadMessages,
+  loadReminders,
+  PERSONA_PRESETS,
   PROVIDER_DEFAULTS,
   saveConfig,
+  saveMemories,
   saveMessages,
+  saveReminders,
 } from './lib/storage';
 import { streamChat } from './lib/chatStream';
+import { buildCompanionSystemPrompt, processAssistantTools } from './lib/tools';
+import {
+  isSpeechRecognitionSupported,
+  speakText,
+  SpeechRecognizerHandle,
+  startListening,
+  stopSpeaking,
+} from './lib/voice';
 import { SettingsModal } from './components/SettingsModal';
+import { AvatarStage } from './components/AvatarStage';
+import { MemoryPanel } from './components/MemoryPanel';
 
 const STARTERS = [
-  'Hey Sathi! Aaj mera mood thoda off hai, kuch motivating bolo.',
-  'Help me plan my top 3 tasks for today.',
-  'Explain how local-first AI works in simple Hinglish.',
+  'Hey Sathi! Aaj mera mood thoda off hai, kuch sweet aur motivating bolo.',
+  'Yaad rakhna mujhe evening 7 baje coding practice karni hai — reminder set karo.',
+  'Jarvis mode: aaj ke top 3 productivity tips do Hinglish me.',
 ];
 
 export function App() {
   const [config, setConfig] = useState<ProviderConfig>(() => loadConfig());
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadMessages());
+  const [memories, setMemories] = useState<MemoryItem[]>(() => loadMemories());
+  const [reminders, setReminders] = useState<ReminderItem[]>(() => loadReminders());
+
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showMemory, setShowMemory] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  const recRef = useRef<SpeechRecognizerHandle | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     saveMessages(messages);
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => {
+    saveMemories(memories);
+  }, [memories]);
+
+  useEffect(() => {
+    saveReminders(reminders);
+  }, [reminders]);
 
   const handleSaveConfig = (next: ProviderConfig) => {
     setConfig(next);
@@ -45,11 +86,15 @@ export function App() {
 
     const needsKey = PROVIDER_DEFAULTS[config.provider].needsKey;
     if (needsKey && !config.apiKey.trim()) {
-      setError(`Please add your ${config.provider} API key in Settings (or switch to local Ollama).`);
+      setError(
+        `Please add your ${config.provider} API key in Settings (or switch to local Ollama).`
+      );
       setShowSettings(true);
       return;
     }
 
+    stopSpeaking();
+    setSpeaking(false);
     setError(null);
     if (!overrideText) setInput('');
 
@@ -75,19 +120,73 @@ export function App() {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    let rawReply = '';
+    const enrichedSystemPrompt = buildCompanionSystemPrompt(
+      config,
+      memories,
+      reminders
+    );
+
     try {
       await streamChat(
         config,
         history.map((m) => ({ role: m.role, content: m.content })),
         (token) => {
+          rawReply += token;
+          const display = rawReply.replace(/\[TOOL:[^\]]*\]?/g, '').trim();
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === assistantId ? { ...m, content: m.content + token } : m
+              m.id === assistantId ? { ...m, content: display } : m
             )
           );
         },
-        controller.signal
+        controller.signal,
+        enrichedSystemPrompt
       );
+
+      const toolResult = await processAssistantTools(rawReply, config);
+      if (toolResult.newMemories.length > 0) {
+        setMemories((prev) => [
+          ...prev,
+          ...toolResult.newMemories.map((fact) => ({
+            id: crypto.randomUUID(),
+            fact,
+            createdAt: Date.now(),
+          })),
+        ]);
+      }
+      if (toolResult.newReminders.length > 0) {
+        setReminders((prev) => [
+          ...prev,
+          ...toolResult.newReminders.map((t) => ({
+            id: crypto.randomUUID(),
+            text: t,
+            done: false,
+            createdAt: Date.now(),
+          })),
+        ]);
+      }
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? {
+                ...m,
+                content: toolResult.cleanedText,
+                toolUsed: toolResult.usedLabels.join(' · ') || undefined,
+              }
+            : m
+        )
+      );
+
+      if (config.voice.enabled && toolResult.cleanedText) {
+        await speakText(
+          toolResult.cleanedText,
+          config,
+          () => setSpeaking(true),
+          () => setSpeaking(false)
+        );
+      }
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         const msg = err instanceof Error ? err.message : 'Failed to get response';
@@ -102,24 +201,69 @@ export function App() {
     }
   };
 
-  const handleStop = () => {
-    abortRef.current?.abort();
+  const handleToggleMic = () => {
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    stopSpeaking();
+    setSpeaking(false);
+    setError(null);
+    setListening(true);
+
+    recRef.current = startListening(
+      config.voice,
+      (interim) => setInput(interim),
+      (finalTranscript) => {
+        setInput('');
+        handleSend(finalTranscript);
+      },
+      (msg) => setError(msg),
+      () => setListening(false)
+    );
   };
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
-          <div className={`orb ${streaming ? 'speaking' : ''}`} aria-hidden="true" />
-          <div>
-            <h1>Sathi AI</h1>
-            <span className="subtitle">
-              {PROVIDER_DEFAULTS[config.provider].label} · {config.model}
-            </span>
-          </div>
-        </div>
+        <AvatarStage
+          name={config.companionName || 'Sathi'}
+          avatarDataUrl={config.avatarDataUrl}
+          speaking={speaking}
+          listening={listening}
+          thinking={streaming}
+          personaLabel={PERSONA_PRESETS[config.personaId]?.label || 'Custom'}
+          onStopSpeaking={() => {
+            stopSpeaking();
+            setSpeaking(false);
+          }}
+        />
 
         <div className="topbar-actions">
+          <button
+            className="btn secondary small"
+            onClick={() =>
+              handleSaveConfig({
+                ...config,
+                voice: { ...config.voice, enabled: !config.voice.enabled },
+              })
+            }
+            title={config.voice.enabled ? 'Mute voice' : 'Enable voice'}
+          >
+            {config.voice.enabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          </button>
+
+          <button
+            className="btn secondary small"
+            onClick={() => setShowMemory(true)}
+            title="Editable Memory & Reminders"
+          >
+            <Brain size={15} />
+            <span>{memories.length + reminders.filter((r) => !r.done).length}</span>
+          </button>
+
           {messages.length > 0 && (
             <button
               className="btn ghost small"
@@ -128,15 +272,15 @@ export function App() {
               title="Clear chat"
             >
               <Trash2 size={15} />
-              Clear
             </button>
           )}
+
           <button
             className="btn secondary small"
             onClick={() => setShowSettings(true)}
           >
             <Settings size={15} />
-            Settings
+            <span>Settings</span>
           </button>
         </div>
       </header>
@@ -144,11 +288,16 @@ export function App() {
       <main className="chat-area">
         {messages.length === 0 ? (
           <div className="empty-state">
-            <div className="hero-orb" />
-            <h2>Namaste! Main Sathi AI hoon.</h2>
+            <img
+              src={config.avatarDataUrl}
+              alt={config.companionName}
+              className="hero-avatar"
+            />
+            <h2>Namaste! Main {config.companionName || 'Sathi'} hoon.</h2>
             <p>
-              Local-first AI companion with multi-provider brain (Gemini, OpenAI,
-              Ollama). Configure your provider in Settings and start chatting.
+              Aapki customizable voice-first AI companion &amp; Jarvis assistant.
+              Settings me jaakar apna photo avatar, female voice, persona, aur AI
+              provider customize karein.
             </p>
             <div className="starter-list">
               {STARTERS.map((prompt) => (
@@ -168,7 +317,10 @@ export function App() {
             {messages.map((m) => (
               <div key={m.id} className={`msg ${m.role}`}>
                 <div className="msg-bubble">
-                  {m.content || (streaming && m.role === 'assistant' ? '...' : '')}
+                  <div>
+                    {m.content || (streaming && m.role === 'assistant' ? '...' : '')}
+                  </div>
+                  {m.toolUsed && <div className="tool-badge">{m.toolUsed}</div>}
                 </div>
               </div>
             ))}
@@ -187,9 +339,25 @@ export function App() {
             handleSend();
           }}
         >
+          {isSpeechRecognitionSupported() && (
+            <button
+              type="button"
+              className={`btn ${listening ? 'danger' : 'secondary'}`}
+              onClick={handleToggleMic}
+              title={listening ? 'Stop listening' : 'Speak (Barge-in supported)'}
+              aria-label="Toggle microphone"
+            >
+              {listening ? <MicOff size={16} /> : <Mic size={16} />}
+            </button>
+          )}
+
           <textarea
             rows={1}
-            placeholder="Kuch bhi poochein (Hinglish / English)..."
+            placeholder={
+              listening
+                ? 'Bolna shuru karein...'
+                : 'Bolo ya likho (Hinglish / English)...'
+            }
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -199,11 +367,12 @@ export function App() {
               }
             }}
           />
+
           {streaming ? (
             <button
               type="button"
               className="btn danger"
-              onClick={handleStop}
+              onClick={() => abortRef.current?.abort()}
               aria-label="Stop generating"
             >
               <Square size={16} />
@@ -226,6 +395,42 @@ export function App() {
           config={config}
           onSave={handleSaveConfig}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showMemory && (
+        <MemoryPanel
+          memories={memories}
+          reminders={reminders}
+          onAddMemory={(fact) =>
+            setMemories((prev) => [
+              ...prev,
+              { id: crypto.randomUUID(), fact, createdAt: Date.now() },
+            ])
+          }
+          onEditMemory={(id, fact) =>
+            setMemories((prev) =>
+              prev.map((m) => (m.id === id ? { ...m, fact } : m))
+            )
+          }
+          onDeleteMemory={(id) =>
+            setMemories((prev) => prev.filter((m) => m.id !== id))
+          }
+          onAddReminder={(t) =>
+            setReminders((prev) => [
+              ...prev,
+              { id: crypto.randomUUID(), text: t, done: false, createdAt: Date.now() },
+            ])
+          }
+          onToggleReminder={(id) =>
+            setReminders((prev) =>
+              prev.map((r) => (r.id === id ? { ...r, done: !r.done } : r))
+            )
+          }
+          onDeleteReminder={(id) =>
+            setReminders((prev) => prev.filter((r) => r.id !== id))
+          }
+          onClose={() => setShowMemory(false)}
         />
       )}
     </div>

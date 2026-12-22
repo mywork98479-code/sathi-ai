@@ -1,7 +1,73 @@
-import { ChatMessage, ProviderConfig, ProviderId } from '../types';
+import {
+  ChatMessage,
+  MemoryItem,
+  PersonaId,
+  ProviderConfig,
+  ProviderId,
+  ReminderItem,
+} from '../types';
 
-const CONFIG_KEY = 'sathi_ai_provider_config_v1';
+const CONFIG_KEY = 'sathi_ai_provider_config_v2';
 const MESSAGES_KEY = 'sathi_ai_messages_v1';
+const MEMORY_KEY = 'sathi_ai_memory_v1';
+const REMINDERS_KEY = 'sathi_ai_reminders_v1';
+
+export const DEFAULT_AVATAR_SVG =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#2b1b4d"/>
+          <stop offset="100%" stop-color="#0f293a"/>
+        </linearGradient>
+        <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1e1b2e"/>
+          <stop offset="100%" stop-color="#3a2449"/>
+        </linearGradient>
+      </defs>
+      <rect width="240" height="240" rx="120" fill="url(#bg)"/>
+      <path d="M55 125c0-48 29-78 65-78s65 30 65 78v65H55v-65z" fill="url(#hair)"/>
+      <circle cx="120" cy="116" r="46" fill="#f4c7b8"/>
+      <path d="M74 108c10-28 32-42 52-42 24 0 42 15 44 42-14-12-30-16-48-16s-34 4-48 16z" fill="url(#hair)"/>
+      <ellipse cx="102" cy="116" rx="5" ry="6" fill="#1d1b26"/>
+      <ellipse cx="138" cy="116" rx="5" ry="6" fill="#1d1b26"/>
+      <circle cx="104" cy="114" r="1.8" fill="#fff"/>
+      <circle cx="140" cy="114" r="1.8" fill="#fff"/>
+      <path d="M107 136c7 7 19 7 26 0" fill="none" stroke="#c96b6b" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M78 195c8-24 26-34 42-34s34 10 42 34" fill="#7c5cff"/>
+    </svg>`
+  );
+
+export const PERSONA_PRESETS: Record<
+  PersonaId,
+  { label: string; description: string; prompt: string }
+> = {
+  'gf-jarvis': {
+    label: 'Caring AI GF + Jarvis',
+    description: 'Sweet, expressive Hinglish/English companion who also gets Jarvis tasks done.',
+    prompt:
+      'You are Sathi, a warm, affectionate, expressive female AI companion and smart Jarvis-style personal assistant. Talk naturally in Hinglish or English to match the user, be caring, witty, and supportive, keep replies concise for voice playback, and proactively use your tools when the user asks to remember something, set a reminder, or look something up.',
+  },
+  'jarvis-pro': {
+    label: 'Jarvis Productivity',
+    description: 'Sharp, focused personal AI assistant for tasks, research, and planning.',
+    prompt:
+      'You are Sathi, a sharp, calm Jarvis-style AI assistant. Be concise, structured, and action-oriented in English or Hinglish. Use available tools to manage reminders, memory, and quick lookups.',
+  },
+  'funny-bestie': {
+    label: 'Funny Bestie',
+    description: 'Playful, lighthearted friend with humor and warmth.',
+    prompt:
+      'You are Sathi, a fun, playful best friend who speaks natural Hinglish/English with light humor, encouragement, and concise voice-friendly answers.',
+  },
+  custom: {
+    label: 'Custom Persona',
+    description: 'Write your own personality and behavior prompt.',
+    prompt:
+      'You are Sathi AI, a customizable voice-first AI companion.',
+  },
+};
 
 export const PROVIDER_DEFAULTS: Record<
   ProviderId,
@@ -27,22 +93,43 @@ export const PROVIDER_DEFAULTS: Record<
   },
 };
 
-export const DEFAULT_SYSTEM_PROMPT =
-  'You are Sathi AI, a warm, helpful, voice-first AI companion. Speak naturally in Hinglish or English to match the user, keep replies concise and conversational, and be genuinely supportive.';
-
 export const DEFAULT_CONFIG: ProviderConfig = {
   provider: 'gemini',
   apiKey: '',
   baseUrl: PROVIDER_DEFAULTS.gemini.baseUrl,
   model: PROVIDER_DEFAULTS.gemini.model,
-  systemPrompt: DEFAULT_SYSTEM_PROMPT,
+  companionName: 'Sathi',
+  personaId: 'gf-jarvis',
+  systemPrompt: PERSONA_PRESETS['gf-jarvis'].prompt,
+  avatarDataUrl: DEFAULT_AVATAR_SVG,
+  voice: {
+    enabled: true,
+    ttsMode: 'browser',
+    browserVoiceName: '',
+    openaiVoice: 'nova',
+    rate: 1.02,
+    pitch: 1.08,
+    sttLang: 'en-IN',
+  },
+  tools: {
+    memory: true,
+    reminders: true,
+    webSearch: true,
+    openUrl: true,
+  },
 };
 
 export function loadConfig(): ProviderConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return DEFAULT_CONFIG;
-    return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_CONFIG,
+      ...parsed,
+      voice: { ...DEFAULT_CONFIG.voice, ...(parsed.voice || {}) },
+      tools: { ...DEFAULT_CONFIG.tools, ...(parsed.tools || {}) },
+    };
   } catch {
     return DEFAULT_CONFIG;
   }
@@ -65,4 +152,34 @@ export function loadMessages(): ChatMessage[] {
 
 export function saveMessages(messages: ChatMessage[]): void {
   localStorage.setItem(MESSAGES_KEY, JSON.stringify(messages.slice(-100)));
+}
+
+export function loadMemories(): MemoryItem[] {
+  try {
+    const raw = localStorage.getItem(MEMORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMemories(items: MemoryItem[]): void {
+  localStorage.setItem(MEMORY_KEY, JSON.stringify(items));
+}
+
+export function loadReminders(): ReminderItem[] {
+  try {
+    const raw = localStorage.getItem(REMINDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveReminders(items: ReminderItem[]): void {
+  localStorage.setItem(REMINDERS_KEY, JSON.stringify(items));
 }

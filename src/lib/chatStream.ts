@@ -4,7 +4,8 @@ export async function streamChat(
   config: ProviderConfig,
   messages: Pick<ChatMessage, 'role' | 'content'>[],
   onToken: (text: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  systemPromptOverride?: string
 ): Promise<void> {
   const res = await fetch('/api/chat', {
     method: 'POST',
@@ -12,7 +13,7 @@ export async function streamChat(
     body: JSON.stringify({
       config,
       messages,
-      systemPrompt: config.systemPrompt,
+      systemPrompt: systemPromptOverride ?? config.systemPrompt,
     }),
     signal,
   });

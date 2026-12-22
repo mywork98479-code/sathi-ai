@@ -5,27 +5,28 @@
 See: `.planning/PROJECT.md` (updated 2026-12-22)
 
 **Core value:** A customizable, voice-first AI companion with user-created avatars, editable memory, and optional assistant tools.
-**Current focus:** Phase 2 — Real-Time Voice Pipeline
+**Current focus:** v1 Complete (All 5 Phases Shipped)
 
 ## Current Position
 
-Phase: 2 of 5 (Real-Time Voice Pipeline)
-Plan: Phase 1 complete
-Status: Ready for Phase 2
-Last activity: 2026-12-22 — Completed Phase 1 (Foundation & Multi-Provider Brain)
+Phase: 5 of 5 (Complete)
+Plan: v1 Complete
+Status: Ready for use & v2 enhancements
+Last activity: 2026-12-22 — Shipped Voice, Photo-to-Avatar, Editable Memory, Personas & Jarvis Tools
 
-Progress: [██░░░░░░░░] 20%
+Progress: [██████████] 100%
 
 ## Accumulated Context
 
 ### Decisions
 
-- Built Vite + React + TypeScript frontend paired with a zero-dependency Node.js SSE streaming server (`server/index.mjs`, `server/providers.mjs`).
-- Added BYOK & local-first provider support for Gemini, OpenAI, and Ollama with connection testing and localStorage persistence.
+- Built Vite + React + TypeScript frontend + Node.js SSE streaming & tool proxy server.
+- Added Hinglish/English Mic STT, female TTS (free browser voices + optional OpenAI `nova`/`shimmer`), and barge-in.
+- Added one-click photo upload to live animated avatar, persona presets (Caring AI GF + Jarvis, Jarvis Productivity, Funny Bestie, Custom), editable memory/reminders panel, and DuckDuckGo web search / URL opener tools.
 
 ### Pending Todos
 
-- Build Phase 2: Real-Time Voice Pipeline (Mic STT, low-latency TTS, barge-in).
+- Optional v2: LivePortrait/MuseTalk neural lip-sync & custom voice cloning.
 
 ### Blockers/Concerns
 
@@ -33,6 +34,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-22T19:45:00+05:30
-Stopped at: Phase 1 complete and pushed to GitHub
+Last session: 2026-12-22T19:50:00+05:30
+Stopped at: v1 complete and pushed to GitHub
 Resume file: None

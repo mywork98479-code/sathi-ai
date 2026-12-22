@@ -7,10 +7,10 @@ Build Sathi AI in 5 focused phases: start with the local-first app shell and mul
 ## Phases
 
 - [x] **Phase 1: Foundation & Multi-Provider Brain** — App shell, settings, OpenAI/Gemini/Ollama streaming adapter
-- [ ] **Phase 2: Real-Time Voice Pipeline** — Mic capture, Hinglish/English STT, low-latency TTS, barge-in
-- [ ] **Phase 3: User-Created Avatars & Companion UI** — Photo upload / stylized avatar generation, idle & talking animations, waveform
-- [ ] **Phase 4: Editable Memory & Personas** — Local SQLite memory extraction + CRUD UI, persona & mood presets
-- [ ] **Phase 5: Optional Assistant Tools & MCP** — Toggleable reminders/notes + MCP server integration
+- [x] **Phase 2: Real-Time Voice Pipeline** — Mic capture, Hinglish/English STT, low-latency TTS, barge-in
+- [x] **Phase 3: User-Created Avatars & Companion UI** — Photo upload / stylized avatar generation, idle & talking animations, waveform
+- [x] **Phase 4: Editable Memory & Personas** — Local SQLite memory extraction + CRUD UI, persona & mood presets
+- [x] **Phase 5: Optional Assistant Tools & MCP** — Toggleable reminders/notes + MCP server integration
 
 ## Phase Details
 

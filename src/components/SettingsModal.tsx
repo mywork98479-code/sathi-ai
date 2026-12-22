@@ -1,8 +1,21 @@
-import { useState } from 'react';
-import { X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
-import { ProviderConfig, ProviderId } from '../types';
-import { PROVIDER_DEFAULTS } from '../lib/storage';
+import { ChangeEvent, useEffect, useState } from 'react';
+import {
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Upload,
+  RotateCcw,
+  Volume2,
+} from 'lucide-react';
+import { PersonaId, ProviderConfig, ProviderId } from '../types';
+import {
+  DEFAULT_AVATAR_SVG,
+  PERSONA_PRESETS,
+  PROVIDER_DEFAULTS,
+} from '../lib/storage';
 import { testProviderConnection } from '../lib/chatStream';
+import { speakText } from '../lib/voice';
 
 interface SettingsModalProps {
   config: ProviderConfig;
@@ -10,13 +23,27 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+type SettingsTab = 'avatar' | 'voice' | 'brain' | 'tools';
+
 export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
   const [draft, setDraft] = useState<ProviderConfig>(config);
+  const [tab, setTab] = useState<SettingsTab>('avatar');
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const load = () => setVoices(window.speechSynthesis.getVoices());
+    load();
+    window.speechSynthesis.onvoiceschanged = load;
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
 
   const meta = PROVIDER_DEFAULTS[draft.provider];
 
@@ -29,6 +56,29 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
       baseUrl: defaults.baseUrl,
     }));
     setTestResult(null);
+  };
+
+  const handlePersonaChange = (personaId: PersonaId) => {
+    setDraft((prev) => ({
+      ...prev,
+      personaId,
+      systemPrompt:
+        personaId === 'custom'
+          ? prev.systemPrompt
+          : PERSONA_PRESETS[personaId].prompt,
+    }));
+  };
+
+  const handleAvatarUpload = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setDraft((prev) => ({ ...prev, avatarDataUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleTest = async () => {
@@ -54,96 +104,421 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal-card">
+      <div className="modal-card wide">
         <div className="modal-header">
           <div>
-            <h2>Brain & Provider Settings</h2>
-            <p className="muted">Configure OpenAI, Gemini (BYOK), or local Ollama</p>
+            <h2>Customize Sathi AI</h2>
+            <p className="muted">
+              Avatar photo upload, realistic GF/Jarvis persona, voice, aur AI provider
+            </p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings">
             <X size={18} />
           </button>
         </div>
 
-        <div className="modal-body">
-          <div className="field">
-            <label>AI Provider</label>
-            <div className="provider-tabs">
-              {(['gemini', 'openai', 'ollama'] as ProviderId[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`tab-btn ${draft.provider === id ? 'active' : ''}`}
-                  onClick={() => handleProviderChange(id)}
-                >
-                  {PROVIDER_DEFAULTS[id].label}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="settings-nav">
+          {(
+            [
+              ['avatar', 'Avatar & Persona'],
+              ['voice', 'Voice'],
+              ['brain', 'AI Brain'],
+              ['tools', 'Jarvis Tools'],
+            ] as [SettingsTab, string][]
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`nav-pill ${tab === id ? 'active' : ''}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-          {meta.needsKey && (
-            <div className="field">
-              <label htmlFor="api-key">API Key (stored locally in your browser)</label>
-              <input
-                id="api-key"
-                type="password"
-                placeholder={`Enter your ${draft.provider} API key`}
-                value={draft.apiKey}
-                onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-              />
-            </div>
+        <div className="modal-body">
+          {tab === 'avatar' && (
+            <>
+              <div className="avatar-upload-row">
+                <img
+                  src={draft.avatarDataUrl}
+                  alt="Avatar preview"
+                  className="avatar-preview"
+                />
+                <div className="avatar-upload-actions">
+                  <label className="btn secondary small upload-label">
+                    <Upload size={14} /> Upload Photo (PNG/JPG)
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      hidden
+                      onChange={handleAvatarUpload}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        avatarDataUrl: DEFAULT_AVATAR_SVG,
+                      }))
+                    }
+                  >
+                    <RotateCcw size={14} /> Reset Default
+                  </button>
+                  <p className="muted">
+                    Only upload photos you own or have consent to use.
+                  </p>
+                </div>
+              </div>
+
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="companion-name">Companion Name</label>
+                  <input
+                    id="companion-name"
+                    type="text"
+                    value={draft.companionName}
+                    onChange={(e) =>
+                      setDraft({ ...draft, companionName: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="persona-select">Personality Preset</label>
+                  <select
+                    id="persona-select"
+                    value={draft.personaId}
+                    onChange={(e) =>
+                      handlePersonaChange(e.target.value as PersonaId)
+                    }
+                  >
+                    {(Object.keys(PERSONA_PRESETS) as PersonaId[]).map((id) => (
+                      <option key={id} value={id}>
+                        {PERSONA_PRESETS[id].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="system-prompt">Behavior / System Prompt</label>
+                <textarea
+                  id="system-prompt"
+                  rows={3}
+                  value={draft.systemPrompt}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      personaId: 'custom',
+                      systemPrompt: e.target.value,
+                    })
+                  }
+                />
+              </div>
+            </>
           )}
 
-          <div className="field-row">
-            <div className="field">
-              <label htmlFor="model-name">Model</label>
-              <input
-                id="model-name"
-                type="text"
-                value={draft.model}
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="base-url">Base URL</label>
-              <input
-                id="base-url"
-                type="text"
-                value={draft.baseUrl}
-                onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-              />
-            </div>
-          </div>
+          {tab === 'voice' && (
+            <>
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={draft.voice.enabled}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      voice: { ...draft.voice, enabled: e.target.checked },
+                    })
+                  }
+                />
+                <span>Speak replies aloud automatically (Voice-first mode)</span>
+              </label>
 
-          <div className="field">
-            <label htmlFor="system-prompt">Companion Persona / System Prompt</label>
-            <textarea
-              id="system-prompt"
-              rows={3}
-              value={draft.systemPrompt}
-              onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
-            />
-          </div>
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="tts-mode">Voice Engine</label>
+                  <select
+                    id="tts-mode"
+                    value={draft.voice.ttsMode}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: {
+                          ...draft.voice,
+                          ttsMode: e.target.value as 'browser' | 'openai',
+                        },
+                      })
+                    }
+                  >
+                    <option value="browser">Browser Female Voice (100% Free)</option>
+                    <option value="openai">OpenAI Realistic TTS (requires OpenAI key)</option>
+                  </select>
+                </div>
 
-          {testResult && (
-            <div className={`status-banner ${testResult.ok ? 'ok' : 'err'}`}>
-              {testResult.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-              <span>{testResult.message}</span>
+                <div className="field">
+                  <label htmlFor="stt-lang">Mic Language (STT)</label>
+                  <select
+                    id="stt-lang"
+                    value={draft.voice.sttLang}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: {
+                          ...draft.voice,
+                          sttLang: e.target.value as 'en-IN' | 'hi-IN' | 'en-US',
+                        },
+                      })
+                    }
+                  >
+                    <option value="en-IN">Hinglish / English (India)</option>
+                    <option value="hi-IN">Hindi (hi-IN)</option>
+                    <option value="en-US">English (US)</option>
+                  </select>
+                </div>
+              </div>
+
+              {draft.voice.ttsMode === 'browser' ? (
+                <div className="field">
+                  <label htmlFor="browser-voice">Female Voice Selection</label>
+                  <select
+                    id="browser-voice"
+                    value={draft.voice.browserVoiceName}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: { ...draft.voice, browserVoiceName: e.target.value },
+                      })
+                    }
+                  >
+                    <option value="">Auto-pick best female voice</option>
+                    {voices.map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="field">
+                  <label htmlFor="openai-voice">OpenAI Voice</label>
+                  <select
+                    id="openai-voice"
+                    value={draft.voice.openaiVoice}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: {
+                          ...draft.voice,
+                          openaiVoice: e.target.value as ProviderConfig['voice']['openaiVoice'],
+                        },
+                      })
+                    }
+                  >
+                    <option value="nova">Nova (Warm Female)</option>
+                    <option value="shimmer">Shimmer (Expressive Female)</option>
+                    <option value="alloy">Alloy</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="field-row">
+                <div className="field">
+                  <label>Speed ({draft.voice.rate.toFixed(2)}x)</label>
+                  <input
+                    type="range"
+                    min="0.75"
+                    max="1.35"
+                    step="0.05"
+                    value={draft.voice.rate}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: { ...draft.voice, rate: Number(e.target.value) },
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Pitch ({draft.voice.pitch.toFixed(2)})</label>
+                  <input
+                    type="range"
+                    min="0.8"
+                    max="1.35"
+                    step="0.05"
+                    value={draft.voice.pitch}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        voice: { ...draft.voice, pitch: Number(e.target.value) },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="btn secondary small"
+                  onClick={() =>
+                    speakText(
+                      `Hey! Main ${draft.companionName || 'Sathi'} hoon. Bolo aaj kya kaam karna hai?`,
+                      draft
+                    )
+                  }
+                >
+                  <Volume2 size={14} /> Test Voice
+                </button>
+              </div>
+            </>
+          )}
+
+          {tab === 'brain' && (
+            <>
+              <div className="field">
+                <label>AI Provider</label>
+                <div className="provider-tabs">
+                  {(['gemini', 'openai', 'ollama'] as ProviderId[]).map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`tab-btn ${draft.provider === id ? 'active' : ''}`}
+                      onClick={() => handleProviderChange(id)}
+                    >
+                      {PROVIDER_DEFAULTS[id].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {meta.needsKey && (
+                <div className="field">
+                  <label htmlFor="api-key">API Key (stored locally)</label>
+                  <input
+                    id="api-key"
+                    type="password"
+                    placeholder={`Enter your ${draft.provider} API key`}
+                    value={draft.apiKey}
+                    onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+                  />
+                </div>
+              )}
+
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="model-name">Model</label>
+                  <input
+                    id="model-name"
+                    type="text"
+                    value={draft.model}
+                    onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="base-url">Base URL</label>
+                  <input
+                    id="base-url"
+                    type="text"
+                    value={draft.baseUrl}
+                    onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {testResult && (
+                <div className={`status-banner ${testResult.ok ? 'ok' : 'err'}`}>
+                  {testResult.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                  <span>{testResult.message}</span>
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === 'tools' && (
+            <div className="tools-list">
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={draft.tools.memory}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      tools: { ...draft.tools, memory: e.target.checked },
+                    })
+                  }
+                />
+                <span>
+                  <strong>Long-Term Memory:</strong> Automatically remember facts about you (fully editable)
+                </span>
+              </label>
+
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={draft.tools.reminders}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      tools: { ...draft.tools, reminders: e.target.checked },
+                    })
+                  }
+                />
+                <span>
+                  <strong>Jarvis Reminders:</strong> Create and track reminders & tasks via chat or voice
+                </span>
+              </label>
+
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={draft.tools.webSearch}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      tools: { ...draft.tools, webSearch: e.target.checked },
+                    })
+                  }
+                />
+                <span>
+                  <strong>Web Search:</strong> Free instant lookups using DuckDuckGo
+                </span>
+              </label>
+
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={draft.tools.openUrl}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      tools: { ...draft.tools, openUrl: e.target.checked },
+                    })
+                  }
+                />
+                <span>
+                  <strong>Open Websites:</strong> Allow Jarvis to open requested HTTPS links in a new tab
+                </span>
+              </label>
             </div>
           )}
         </div>
 
         <div className="modal-footer">
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={handleTest}
-            disabled={testing}
-          >
-            {testing ? <Loader2 size={15} className="spin" /> : null}
-            Test Connection
-          </button>
+          {tab === 'brain' && (
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={handleTest}
+              disabled={testing}
+            >
+              {testing ? <Loader2 size={15} className="spin" /> : null}
+              Test Connection
+            </button>
+          )}
           <div className="spacer" />
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
