@@ -7,6 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .avatar_engine import get_saved_avatar_path, save_uploaded_avatar
+from .mcp_guard import McpGuard
+from .vault import ApiKeyVault
 from .db import (
     DATA_DIR,
     add_memory,
@@ -35,6 +37,8 @@ init_db()
 
 app = FastAPI(title="Sathi AI (Jarvis-Her Backend)", version="2.0.0")
 DIST_DIR = Path(__file__).resolve().parent.parent / "dist"
+vault = ApiKeyVault(DATA_DIR / "vault.json")
+mcp_guard = McpGuard(Path(__file__).resolve().parent.parent / "mcp_servers.json")
 
 
 class ChatRequest(BaseModel):
@@ -216,6 +220,45 @@ async def api_run_tool(req: ToolRunRequest) -> dict[str, Any]:
     if req.tool == "web_search":
         return await web_search(req.arg)
     return {"ok": False, "error": f"Unknown tool: {req.tool}"}
+
+
+@app.get("/api/vault/keys")
+def api_vault_keys() -> dict[str, Any]:
+    return vault.get_masked_summary()
+
+
+@app.post("/api/vault/keys")
+def api_set_vault_key(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return vault.set_key(
+            str(body.get("provider", "")),
+            str(body.get("api_key", "")),
+            bool(body.get("enabled", True)),
+            str(body.get("base_url", "")),
+            str(body.get("model", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/vault/keys/{provider}")
+def api_delete_vault_key(provider: str) -> dict[str, Any]:
+    return {"ok": vault.delete_key(provider)}
+
+
+@app.get("/api/mcp/servers")
+def api_mcp_servers() -> dict[str, Any]:
+    return mcp_guard.load_servers()
+
+
+@app.post("/api/mcp/execute")
+def api_mcp_execute(body: dict[str, Any]) -> dict[str, Any]:
+    return mcp_guard.evaluate_tool_call(
+        str(body.get("server", "")),
+        str(body.get("tool", "")),
+        dict(body.get("args") or {}),
+        bool(body.get("approved", False)),
+    )
 
 
 if (DIST_DIR / "assets").exists():
