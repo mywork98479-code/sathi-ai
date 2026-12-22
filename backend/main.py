@@ -11,6 +11,7 @@ from .avatar_engine import delete_saved_avatar, get_saved_avatar_path, save_uplo
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
 from .screen_agent import capture_screen_png, get_screen_info, perform_gui_action
 from .video_tools import check_video_prerequisites, scaffold_video_project
+from .jarvis_router import handle_direct_jarvis_intent
 from .mcp_guard import McpGuard
 from .vault import ApiKeyVault
 from .db import (
@@ -263,6 +264,17 @@ def api_delete_reminder(rem_id: str) -> dict[str, Any]:
 @app.post("/api/web-search")
 async def api_web_search(body: dict[str, Any]) -> dict[str, Any]:
     return await web_search(str(body.get("query") or ""))
+
+
+@app.post("/api/jarvis/intent")
+def api_jarvis_intent(body: dict[str, Any]) -> dict[str, Any]:
+    text = str(body.get("text") or "")
+    paused = bool(body.get("memoryPaused", False))
+    res = handle_direct_jarvis_intent(text, memory_paused=paused)
+    if res and res.get("handled"):
+        log_activity(str(res.get("tool") or "jarvis"), text[:80], "done", res.get("reply", ""))
+        return res
+    return {"handled": False}
 
 
 @app.post("/api/tools/run")

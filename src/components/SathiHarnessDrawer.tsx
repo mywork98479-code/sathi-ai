@@ -1,4 +1,4 @@
-import { Moon, Mic, Volume2, Square } from 'lucide-react';
+import { Moon, Mic, Volume2, Square, PhoneCall } from 'lucide-react';
 import { EmotionState } from '../types';
 
 interface SathiHarnessDrawerProps {
@@ -7,8 +7,10 @@ interface SathiHarnessDrawerProps {
   speaking: boolean;
   listening: boolean;
   dreaming: boolean;
+  callMode: boolean;
   emotion: EmotionState;
   warmth: number;
+  onToggleCallMode: () => void;
   onEmotionChange: (e: EmotionState) => void;
   onWarmthChange: (v: number) => void;
   onToggleMic: () => void;
@@ -23,8 +25,10 @@ export function SathiHarnessDrawer({
   speaking,
   listening,
   dreaming,
+  callMode,
   emotion,
   warmth,
+  onToggleCallMode,
   onEmotionChange,
   onWarmthChange,
   onToggleMic,
@@ -59,6 +63,14 @@ export function SathiHarnessDrawer({
             onClick={onDreamConsolidate}
           >
             <Moon size={13} /> Dream
+          </button>
+          <button
+            type="button"
+            className={`btn small ${callMode ? 'primary' : 'ghost'}`}
+            onClick={onToggleCallMode}
+            title="Human Call Mode: auto-listen after Sathi replies"
+          >
+            <PhoneCall size={13} /> {callMode ? 'Call: ON' : 'Call Mode'}
           </button>
         </div>
 

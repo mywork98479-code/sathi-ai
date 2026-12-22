@@ -83,3 +83,12 @@ def test_approval_guard_cannot_be_bypassed_and_secrets_stay_masked(tmp_path):
     summary = v.set_key("openai", "sk-supersecret-998877", enabled=True)
     assert "supersecret" not in str(summary)
     assert summary["masked_key"].endswith("8877")
+
+
+def test_jarvis_direct_intent_router():
+    from backend.jarvis_router import handle_direct_jarvis_intent
+
+    r1 = handle_direct_jarvis_intent("yaad rakhna mujhe black coffee pasand hai")
+    assert r1 is not None and r1["handled"] is True
+    r2 = handle_direct_jarvis_intent("yaad rakhna secret password", memory_paused=True)
+    assert r2 is None

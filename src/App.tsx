@@ -63,6 +63,7 @@ export function App() {
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
   const [dreaming, setDreaming] = useState(false);
+  const [callMode, setCallMode] = useState(false);
   const [emotion, setEmotion] = useState<EmotionState>('caring');
   const [showHud, setShowHud] = useState(true);
   const [taskProgress, setTaskProgress] = useState<{
@@ -82,6 +83,7 @@ export function App() {
   const [pendingTools, setPendingTools] = useState<PendingToolCall[]>([]);
   const [lastPrompt, setLastPrompt] = useState<string>('');
   const sessionAllowRef = useRef<Set<string>>(new Set());
+  const micToggleRef = useRef<() => void>(() => {});
 
   const abortRef = useRef<AbortController | null>(null);
   const recRef = useRef<SpeechRecognizerHandle | null>(null);
@@ -120,7 +122,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
-        handleToggleMic();
+        micToggleRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -191,6 +193,42 @@ export function App() {
     );
 
     try {
+      // Fast deterministic Jarvis intent check (instant local PC/memory/media actions)
+      const intentRes = await fetch('/api/jarvis/intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, memoryPaused: config.memoryPaused }),
+      })
+        .then((r) => (r.ok ? r.json() : { handled: false }))
+        .catch(() => ({ handled: false }));
+
+      if (intentRes?.handled && intentRes.reply) {
+        if (intentRes.emotion) setEmotion(intentRes.emotion);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: intentRes.reply, toolUsed: intentRes.tool }
+              : m
+          )
+        );
+        if (config.voice.enabled) {
+          setTaskProgress({ label: 'Speaking reply...', pct: 95, logs: [`Executed: ${intentRes.tool}`] });
+          await speakText(
+            intentRes.reply,
+            config,
+            () => setSpeaking(true),
+            () => {
+              setSpeaking(false);
+              setTaskProgress(null);
+              if (callMode) setTimeout(() => micToggleRef.current(), 250);
+            }
+          );
+        } else {
+          setTaskProgress(null);
+        }
+        return;
+      }
+
       await streamChat(
         config,
         history.map((m) => ({ role: m.role, content: m.content })),
@@ -283,6 +321,7 @@ export function App() {
                 ? { ...prev, label: 'Work complete', pct: 100, done: true }
                 : null
             );
+            if (callMode) setTimeout(() => micToggleRef.current(), 250);
           }
         );
       } else {
@@ -331,6 +370,8 @@ export function App() {
       config
     );
   };
+
+  micToggleRef.current = handleToggleMic;
 
   return (
     <div className="app-shell">
@@ -427,8 +468,10 @@ export function App() {
           speaking={speaking}
           listening={listening}
           dreaming={dreaming}
+          callMode={callMode}
           emotion={emotion}
           warmth={config.moodWarmth}
+          onToggleCallMode={() => setCallMode((v) => !v)}
           onEmotionChange={setEmotion}
           onWarmthChange={(v) => handleSaveConfig({ ...config, moodWarmth: v })}
           onToggleMic={handleToggleMic}
