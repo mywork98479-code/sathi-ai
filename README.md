@@ -24,6 +24,21 @@
 - **Encrypted API Key Vault & Provider Status:** Windows DPAPI encrypted local vault (`vault.json`, gitignored, masked in UI, never logged) for Gemini, OpenAI, Anthropic, Groq, OpenRouter, ElevenLabs, or Ollama, with live Online/Offline & Backend Health status.
 - **Jarvis PC, Coding, Video & Screen Tools:** App launcher, file search, HTML/FastAPI/Node app scaffolder, HyperFrames/Remotion/Manim/MoneyPrinter video project creator, and Win32 DPI-aware screen agent.
 
+## Repository Structure
+
+```text
+sathi-ai/
+├── .github/workflows/ci.yml   # Automated Node + Python CI
+├── backend/                   # FastAPI, Voice, Avatar, SQLite, DPAPI Vault, MCP Guard
+├── electron/                  # Transparent always-on-top Electron widget & tray
+├── scripts/                   # Dev runner & MuseTalk GPU setup script
+├── src/                       # React + TypeScript HUD, Settings, Memory & Activity UI
+├── tests/                     # Node & Pytest automated test suites
+├── .env.example               # Optional environment configuration
+├── Run-Sathi-AI.bat           # One-click Windows launcher
+└── README.md
+```
+
 ## Architecture
 
 ```mermaid
