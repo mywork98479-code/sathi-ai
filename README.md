@@ -20,14 +20,19 @@
 ## Architecture
 
 ```mermaid
-flowchart LR
-  UI["Electron / React Glass Widget"] -->|"SSE / REST"| API["FastAPI Backend (backend/main.py)"]
-  API --> LLM["Providers: Gemini / OpenAI / Ollama"]
-  API --> VOICE["Voice Engine (Edge-TTS / OpenAI / Whisper hook)"]
-  API --> AVATAR["Avatar Engine (Photo + LivePortrait hook)"]
-  API --> DB["SQLite (.data/sathi.db)"]
-  API --> TOOLS["Jarvis Tools (Apps, Files, Web Search)"]
+graph LR
+  UI[Electron and React Luna HUD] --> API[FastAPI Backend]
+  API --> LLM[Gemini, OpenAI, or Ollama]
+  API --> VOICE[Edge-TTS and Whisper Hook]
+  API --> AVATAR[Photo Avatar and MuseTalk Hook]
+  API --> DB[SQLite Memory and DPAPI Vault]
+  API --> TOOLS[Coding, Apps, and MCP Guard]
 ```
+
+### Key Modules
+
+- **Frontend (`src/` & `electron/`):** Transparent always-on-top Electron widget, Embodied Canvas (`AvatarStage.tsx`), Luna Harness HUD (`LunaHarnessDrawer.tsx`), and Settings (`SettingsModal.tsx`).
+- **Backend (`backend/`):** FastAPI (`main.py`), multi-provider streaming (`providers.py`), Edge-TTS neural voice (`voice_engine.py`), Photo/LivePortrait/MuseTalk (`avatar_engine.py`), SQLite memory (`db.py`), Windows DPAPI encrypted vault (`vault.py`), MCP approval guard (`mcp_guard.py`), and coding/app scaffolder (`automation_engine.py`).
 
 ## Quickstart
 
