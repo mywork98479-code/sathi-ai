@@ -103,8 +103,15 @@ def start_live_recording() -> dict[str, Any]:
             _LIVE_RECORDER["steps"].append({"action": "click", "x": int(x), "y": int(y)})
 
     def on_press(key):
-        if _LIVE_RECORDER["active"]:
-            _LIVE_RECORDER["steps"].append({"action": "type", "text": str(key)})
+        if not _LIVE_RECORDER["active"]:
+            return
+        ch = getattr(key, "char", None)
+        if ch and ch.isprintable():
+            _LIVE_RECORDER["steps"].append({"action": "type", "text": ch})
+        elif str(key) == "Key.space":
+            _LIVE_RECORDER["steps"].append({"action": "type", "text": " "})
+        elif str(key) == "Key.enter":
+            _LIVE_RECORDER["steps"].append({"action": "type", "text": "\n"})
 
     m = mouse.Listener(on_click=on_click)
     k = keyboard.Listener(on_press=on_press)

@@ -97,3 +97,38 @@ def test_shell_blocks_powershell_remove_item_and_gui_type_requires_text():
     assert empty_type["ok"] is False
     dry_type = perform_gui_action("type", text="Namaste", dry_run=True)
     assert dry_type["ok"] is True and dry_type["text"] == "Namaste"
+
+
+def test_excel_upload_sheet_selection_and_workflow_replay_guard():
+    import io
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws1 = wb.active
+    ws1.title = "Jan"
+    ws1.append(["Item", "Qty"])
+    ws1.append(["Pen", 5])
+    ws2 = wb.create_sheet("Feb")
+    ws2.append(["Item", "Qty"])
+    ws2.append(["Book", 12])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    up = client.post(
+        "/api/excel/upload",
+        files={"file": ("sales.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=AUTH,
+    )
+    assert up.status_code == 200
+    rel = up.json()["rel_path"]
+
+    summ = client.post("/api/excel/summarize", json={"path": rel, "sheet_name": "Feb"}, headers=AUTH)
+    assert summ.status_code == 200
+    data = summ.json()
+    assert data["sheets"] == ["Jan", "Feb"]
+    assert data["numeric_totals"]["Qty"] == 12.0
+    assert "natural_summary" in data and "1 rows" in data["natural_summary"]
+
+    # Workflow replay must require approval
+    wf = client.post("/api/workflows/record", json={"name": "t1", "steps": [{"action": "move", "x": 1, "y": 2}]}, headers=AUTH).json()
+    assert client.post(f"/api/workflows/{wf['id']}/replay", json={}, headers=AUTH).status_code == 403

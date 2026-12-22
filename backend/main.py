@@ -13,14 +13,22 @@ from .config import PORT, setup_logging
 from .activity_log import init_activity_table, list_activity, log_activity, undo_activity
 from .avatar_engine import delete_saved_avatar, get_saved_avatar_path, save_uploaded_avatar
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
-from .excel_tools import create_pivot_and_chart, summarize_excel
+from .excel_tools import create_pivot_and_chart, save_uploaded_excel, summarize_excel
 from .screen_agent import capture_screen_png, get_screen_info, perform_gui_action
 from .video_tools import check_video_prerequisites, scaffold_video_project
 from .jarvis_router import handle_direct_jarvis_intent
 from .mcp_guard import McpGuard
 from .vault import ApiKeyVault, redact_secrets
 from .wake_word import check_wake_word_support
-from .workflows import delete_workflow, get_workflow, init_workflows_table, list_workflows, save_workflow
+from .workflows import (
+    delete_workflow,
+    get_workflow,
+    init_workflows_table,
+    list_workflows,
+    save_workflow,
+    start_live_recording,
+    stop_live_recording,
+)
 from .db import (
     DATA_DIR,
     add_memory,
@@ -467,6 +475,17 @@ def api_record_workflow(body: dict[str, Any]) -> dict[str, Any]:
     return wf
 
 
+@app.post("/api/workflows/live/start")
+def api_start_live_workflow() -> dict[str, Any]:
+    return start_live_recording()
+
+
+@app.post("/api/workflows/live/stop")
+def api_stop_live_workflow(body: dict[str, Any]) -> dict[str, Any]:
+    name = str(body.get("name") or "recorded-workflow").strip()
+    return stop_live_recording(name)
+
+
 @app.post("/api/workflows/{wf_id}/replay")
 def api_replay_workflow(wf_id: str, body: dict[str, Any]) -> dict[str, Any]:
     _require_approval("workflows", "replay_workflow", {"id": wf_id}, body)
@@ -494,13 +513,24 @@ def api_delete_workflow(wf_id: str) -> dict[str, Any]:
     return {"ok": delete_workflow(wf_id)}
 
 
+@app.post("/api/excel/upload")
+async def api_excel_upload(file: UploadFile = File(...)) -> dict[str, Any]:
+    raw = await file.read()
+    try:
+        return save_uploaded_excel(raw, file.filename or "sheet.xlsx")
+    except ValueError as exc:
+        status = 413 if "exceeds" in str(exc) else 400
+        raise HTTPException(status_code=status, detail=str(exc))
+
+
 @app.post("/api/excel/summarize")
 def api_excel_summarize(body: dict[str, Any]) -> dict[str, Any]:
     rel_path = str(body.get("path") or "")
+    sheet_name = str(body.get("sheet_name") or "")
     if not rel_path:
         raise HTTPException(status_code=400, detail="Missing path")
     try:
-        return summarize_excel(rel_path)
+        return summarize_excel(rel_path, sheet_name=sheet_name)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -510,10 +540,11 @@ def api_excel_pivot(body: dict[str, Any]) -> dict[str, Any]:
     rel_path = str(body.get("path") or "")
     index_col = str(body.get("index_col") or "")
     values_col = str(body.get("values_col") or "")
+    sheet_name = str(body.get("sheet_name") or "")
     out_path = str(body.get("out_path") or "excel/pivot_report.xlsx")
     _require_approval("excel", "write_file", {"path": out_path}, body)
     try:
-        res = create_pivot_and_chart(rel_path, index_col, values_col, out_path)
+        res = create_pivot_and_chart(rel_path, index_col, values_col, out_path, sheet_name=sheet_name)
         log_activity("excel_pivot", f"Created pivot chart '{out_path}'", "done", res["output_file"], "file", res["output_file"])
         return res
     except Exception as exc:

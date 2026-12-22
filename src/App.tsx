@@ -13,6 +13,7 @@ import {
   History,
   ShieldAlert,
   RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { ChatMessage, EmotionState, MemoryItem, ProviderConfig, ReminderItem } from './types';
 import {
@@ -47,6 +48,7 @@ import { AvatarStage } from './components/AvatarStage';
 import { MemoryPanel } from './components/MemoryPanel';
 import { SathiHarnessDrawer } from './components/SathiHarnessDrawer';
 import { ActivityPanel } from './components/ActivityPanel';
+import { WorkflowsPanel } from './components/WorkflowsPanel';
 
 const STARTERS = [
   'Hey Sathi! Aaj mera mood thoda off hai, kuch sweet aur motivating bolo.',
@@ -78,6 +80,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
+  const [showWorkflows, setShowWorkflows] = useState(false);
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -496,6 +499,14 @@ export function App() {
 
           <button
             className="btn secondary small"
+            onClick={() => setShowWorkflows(true)}
+            title="Excel & Teach/Replay Workflows"
+          >
+            <FileSpreadsheet size={15} />
+          </button>
+
+          <button
+            className="btn secondary small"
             onClick={() => setShowSettings(true)}
           >
             <Settings size={15} />
@@ -807,6 +818,13 @@ export function App() {
         <ActivityPanel
           onClose={() => setShowActivity(false)}
           onUndoSuccess={(msg) => setError(msg)}
+        />
+      )}
+
+      {showWorkflows && (
+        <WorkflowsPanel
+          onClose={() => setShowWorkflows(false)}
+          onResult={(msg) => setError(msg)}
         />
       )}
     </div>

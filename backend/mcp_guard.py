@@ -23,6 +23,7 @@ HIGH_RISK_TOOLS = {
     "gui_move",
     "gui_type",
     "gui_scroll",
+    "replay_workflow",
 }
 
 
