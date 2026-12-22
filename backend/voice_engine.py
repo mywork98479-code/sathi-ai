@@ -74,3 +74,66 @@ def transcribe_audio_if_available(audio_path: Path, language: str = "en") -> dic
     segments, info = model.transcribe(str(audio_path), language=language)
     text = " ".join(seg.text.strip() for seg in segments).strip()
     return {"ok": True, "text": text, "language": info.language}
+
+
+import base64
+
+
+async def transcribe_with_cloud_or_local(
+    raw_bytes: bytes,
+    mime_type: str = "audio/webm",
+    provider: str = "",
+    api_key: str = "",
+    base_url: str = "",
+    model: str = "gemini-3.5-flash-lite",
+    language: str = "en",
+) -> dict:
+    """Transcribe mic audio via local faster-whisper, Gemini audio, or OpenAI Whisper."""
+    tmp = DATA_DIR / ("stt_input.webm" if "webm" in mime_type else "stt_input.wav")
+    tmp.write_bytes(raw_bytes)
+
+    local_res = transcribe_audio_if_available(tmp, language=language)
+    if local_res.get("ok"):
+        return local_res
+
+    key = api_key.strip()
+    if provider == "gemini" and key:
+        root = (base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+        b64 = base64.b64encode(raw_bytes).decode("ascii")
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await client.post(
+                f"{root}/models/{model}:generateContent?key={key}",
+                json={
+                    "contents": [
+                        {
+                            "parts": [
+                                {"text": "Transcribe this user speech accurately in Hinglish or English. Return ONLY the spoken text."},
+                                {"inlineData": {"mimeType": mime_type, "data": b64}},
+                            ]
+                        }
+                    ]
+                },
+            )
+            if res.status_code == 200:
+                parts = (res.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+                text = "".join(p.get("text", "") for p in parts).strip()
+                return {"ok": True, "text": text, "backend": "gemini-audio"}
+            return {"ok": False, "error": f"Gemini STT error ({res.status_code}): {res.text[:200]}"}
+
+    if provider == "openai" and key:
+        root = (base_url or "https://api.openai.com/v1").rstrip("/")
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await client.post(
+                f"{root}/audio/transcriptions",
+                headers={"Authorization": f"Bearer {key}"},
+                files={"file": (tmp.name, raw_bytes, mime_type)},
+                data={"model": "whisper-1"},
+            )
+            if res.status_code == 200:
+                return {"ok": True, "text": res.json().get("text", "").strip(), "backend": "openai-whisper"}
+            return {"ok": False, "error": f"OpenAI STT error ({res.status_code}): {res.text[:200]}"}
+
+    return {
+        "ok": False,
+        "error": "Mic STT needs either local faster-whisper OR a Gemini/OpenAI API key in Settings.",
+    }

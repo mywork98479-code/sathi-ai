@@ -135,8 +135,9 @@ export interface SpeechRecognizerHandle {
 
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === 'undefined') return false;
+  const hasMedia = Boolean(navigator.mediaDevices?.getUserMedia);
   const w = window as unknown as Record<string, unknown>;
-  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+  return hasMedia || Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 
 export function startListening(
@@ -144,21 +145,96 @@ export function startListening(
   onInterim: (text: string) => void,
   onFinal: (text: string) => void,
   onError: (msg: string) => void,
-  onEnd: () => void
+  onEnd: () => void,
+  providerConfig?: ProviderConfig
 ): SpeechRecognizerHandle | null {
   if (typeof window === 'undefined') return null;
+
+  stopSpeaking();
+
+  const isElectron = navigator.userAgent.toLowerCase().includes('electron');
   const w = window as unknown as {
     SpeechRecognition?: new () => SpeechRecognitionInstance;
     webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
   };
-  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+  const Ctor = !isElectron ? w.SpeechRecognition || w.webkitSpeechRecognition : undefined;
+
+  // Reliable MediaRecorder -> /api/voice/stt path for Electron & fallback
+  if (!Ctor && navigator.mediaDevices?.getUserMedia) {
+    let recorder: MediaRecorder | null = null;
+    let stream: MediaStream | null = null;
+    const chunks: Blob[] = [];
+    let stopped = false;
+
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((mediaStream) => {
+        if (stopped) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = mediaStream;
+        recorder = new MediaRecorder(mediaStream);
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onstop = async () => {
+          stream?.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
+          if (blob.size < 200) {
+            onEnd();
+            return;
+          }
+          onInterim('Transcribing...');
+          try {
+            const form = new FormData();
+            form.append('file', blob, 'speech.webm');
+            form.append('language', voice.sttLang.slice(0, 2));
+            if (providerConfig) {
+              form.append('provider', providerConfig.provider);
+              form.append('apiKey', providerConfig.apiKey);
+              form.append('baseUrl', providerConfig.baseUrl);
+              form.append('model', providerConfig.model);
+            }
+            const res = await fetch('/api/voice/stt', { method: 'POST', body: form });
+            const data = await res.json();
+            if (data.ok && data.text) {
+              onFinal(data.text);
+            } else if (data.error) {
+              onError(data.error);
+            }
+          } catch (err) {
+            onError(err instanceof Error ? err.message : 'Mic transcription failed');
+          } finally {
+            onEnd();
+          }
+        };
+        recorder.start();
+        onInterim('Recording... tap Mic again to send');
+      })
+      .catch((err) => {
+        onError(`Mic permission error: ${err instanceof Error ? err.message : String(err)}`);
+        onEnd();
+      });
+
+    return {
+      stop: () => {
+        stopped = true;
+        if (recorder && recorder.state !== 'inactive') {
+          recorder.stop();
+        } else {
+          stream?.getTracks().forEach((t) => t.stop());
+          onEnd();
+        }
+      },
+    };
+  }
+
   if (!Ctor) {
-    onError('Speech recognition is not supported in this browser. Try Chrome, Edge, or Electron.');
+    onError('Microphone is not supported in this environment.');
     onEnd();
     return null;
   }
-
-  stopSpeaking();
 
   const rec = new Ctor();
   rec.lang = voice.sttLang;

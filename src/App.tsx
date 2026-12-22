@@ -241,7 +241,8 @@ export function App() {
         handleSend(finalTranscript);
       },
       (msg) => setError(msg),
-      () => setListening(false)
+      () => setListening(false),
+      config
     );
   };
 

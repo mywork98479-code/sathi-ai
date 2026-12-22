@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .avatar_engine import get_saved_avatar_path, save_uploaded_avatar
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
+from .video_tools import check_video_prerequisites, scaffold_video_project
 from .mcp_guard import McpGuard
 from .vault import ApiKeyVault
 from .db import (
@@ -31,7 +32,7 @@ from .voice_engine import (
     save_voice_sample,
     synthesize_edge_tts,
     synthesize_openai_tts,
-    transcribe_audio_if_available,
+    transcribe_with_cloud_or_local,
 )
 
 init_db()
@@ -145,11 +146,25 @@ async def upload_voice_sample(file: UploadFile = File(...)) -> dict[str, Any]:
 
 
 @app.post("/api/voice/stt")
-async def stt(file: UploadFile = File(...), language: str = "en") -> dict[str, Any]:
+async def stt(
+    file: UploadFile = File(...),
+    language: str = Form("en"),
+    provider: str = Form(""),
+    apiKey: str = Form(""),
+    baseUrl: str = Form(""),
+    model: str = Form("gemini-3.5-flash-lite"),
+) -> dict[str, Any]:
     raw = await file.read()
-    tmp = DATA_DIR / "stt_input.wav"
-    tmp.write_bytes(raw)
-    return transcribe_audio_if_available(tmp, language=language)
+    mime = file.content_type or "audio/webm"
+    return await transcribe_with_cloud_or_local(
+        raw,
+        mime_type=mime,
+        provider=provider,
+        api_key=apiKey,
+        base_url=baseUrl,
+        model=model,
+        language=language,
+    )
 
 
 @app.post("/api/avatar/upload")
@@ -293,6 +308,22 @@ def api_automation_shell(body: dict[str, Any]) -> dict[str, Any]:
     if not guard.get("ok"):
         return guard
     return run_approved_shell(cmd, cwd)
+
+
+@app.get("/api/video/engines")
+def api_video_engines() -> dict[str, Any]:
+    return check_video_prerequisites()
+
+
+@app.post("/api/video/scaffold")
+def api_video_scaffold(body: dict[str, Any]) -> dict[str, Any]:
+    engine = str(body.get("engine") or "hyperframes")
+    title = str(body.get("title") or "sathi-video")
+    topic = str(body.get("topic") or title)
+    try:
+        return scaffold_video_project(engine, title, topic)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 if (DIST_DIR / "assets").exists():

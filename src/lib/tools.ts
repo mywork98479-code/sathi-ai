@@ -59,7 +59,8 @@ export function buildCompanionSystemPrompt(
     toolLines.push(
       '- Open local app (notepad, calc, explorer, chrome, edge, vscode, spotify): [TOOL:open_app app="<name>"]',
       '- Search local files: [TOOL:search_files query="<filename>"]',
-      '- Scaffold a new app in workspace (html-tailwind, python-fastapi, node-cli): [TOOL:scaffold_app name="<app-name>" template="html-tailwind"]'
+      '- Scaffold a new app in workspace (html-tailwind, python-fastapi, node-cli): [TOOL:scaffold_app name="<app-name>" template="html-tailwind"]',
+      '- Create video project (hyperframes, remotion, manim, moneyprinter): [TOOL:create_video engine="hyperframes" title="<title>" topic="<topic>"]'
     );
   }
 
@@ -99,7 +100,7 @@ export async function processAssistantTools(
   const emotionMatch = rawText.match(/\[EMOTION:(caring|happy|playful|excited|focused|empathy|neutral)\]/i);
   const emotion = (emotionMatch?.[1]?.toLowerCase() as EmotionState) || null;
 
-  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app)\s+([^\]]+)\]/g;
+  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app|create_video)\s+([^\]]+)\]/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(rawText)) !== null) {
@@ -174,6 +175,22 @@ export async function processAssistantTools(
         const data = await res.json();
         usedLabels.push(data.ok ? `Built ${template} app: ${appName}` : `Build failed`);
         if (data.app_dir) extraOutput.push(`App created at: ${data.app_dir}`);
+      } catch {
+        // ignore
+      }
+    } else if (tool === 'create_video' && config.tools.pcControl) {
+      const eng = attrs.match(/engine="([^"]+)"/)?.[1]?.trim() || 'hyperframes';
+      const title = attrs.match(/title="([^"]+)"/)?.[1]?.trim() || 'sathi-video';
+      const topic = attrs.match(/topic="([^"]+)"/)?.[1]?.trim() || title;
+      try {
+        const res = await fetch('/api/video/scaffold', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ engine: eng, title, topic }),
+        });
+        const data = await res.json();
+        usedLabels.push(data.ok ? `Created ${eng} video: ${title}` : `Video scaffold failed`);
+        if (data.project_dir) extraOutput.push(`Video project: ${data.project_dir}\nRender: ${data.render_cmd}`);
       } catch {
         // ignore
       }

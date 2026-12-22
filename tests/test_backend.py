@@ -35,3 +35,12 @@ def test_coding_scaffold_and_path_guard(tmp_path):
     assert res["ok"] is True
     with pytest.raises(ValueError):
         safe_workspace_path("../../outside.txt")
+
+
+def test_video_scaffolder_all_engines():
+    from backend.video_tools import scaffold_video_project
+
+    for eng in ("hyperframes", "remotion", "manim", "moneyprinter"):
+        res = scaffold_video_project(eng, f"test-{eng}", "AI Explainer")
+        assert res["ok"] is True
+        assert res["engine"] == eng

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X, Code2 } from 'lucide-react';
+import { Moon, ShieldAlert, Mic, Volume2, Square, Check, X, Code2, Film } from 'lucide-react';
 import { EmotionState } from '../types';
 
 interface SathiHarnessDrawerProps {
@@ -73,6 +73,20 @@ export function SathiHarnessDrawer({
       onMcpResult(data.ok ? `Created app at ${data.app_dir}` : 'App scaffold failed');
     } catch {
       onMcpResult('Failed to reach coding service');
+    }
+  };
+
+  const triggerVideo = async (engine: string) => {
+    try {
+      const res = await fetch('/api/video/scaffold', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ engine, title: `demo-${engine}`, topic: 'Sathi AI Demo' }),
+      });
+      const data = await res.json();
+      onMcpResult(data.ok ? `Video (${engine}): ${data.project_dir}` : 'Video scaffold failed');
+    } catch {
+      onMcpResult('Failed to reach video service');
     }
   };
 
@@ -187,6 +201,18 @@ export function SathiHarnessDrawer({
             onClick={() => triggerGuardedTool('mail', 'send_email')}
           >
             <ShieldAlert size={13} /> Email Guard
+          </button>
+          <button type="button" className="btn small secondary" onClick={() => triggerVideo('hyperframes')}>
+            <Film size={13} /> HyperFrames
+          </button>
+          <button type="button" className="btn small secondary" onClick={() => triggerVideo('remotion')}>
+            <Film size={13} /> Remotion
+          </button>
+          <button type="button" className="btn small secondary" onClick={() => triggerVideo('manim')}>
+            <Film size={13} /> Manim
+          </button>
+          <button type="button" className="btn small secondary" onClick={() => triggerVideo('moneyprinter')}>
+            <Film size={13} /> MoneyPrinter
           </button>
         </div>
       </div>
