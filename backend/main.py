@@ -13,11 +13,14 @@ from .config import PORT, setup_logging
 from .activity_log import init_activity_table, list_activity, log_activity, undo_activity
 from .avatar_engine import delete_saved_avatar, get_saved_avatar_path, save_uploaded_avatar
 from .automation_engine import run_approved_shell, scaffold_app, write_project_file
+from .excel_tools import create_pivot_and_chart, summarize_excel
 from .screen_agent import capture_screen_png, get_screen_info, perform_gui_action
 from .video_tools import check_video_prerequisites, scaffold_video_project
 from .jarvis_router import handle_direct_jarvis_intent
 from .mcp_guard import McpGuard
 from .vault import ApiKeyVault, redact_secrets
+from .wake_word import check_wake_word_support
+from .workflows import delete_workflow, get_workflow, init_workflows_table, list_workflows, save_workflow
 from .db import (
     DATA_DIR,
     add_memory,
@@ -47,6 +50,7 @@ from .voice_engine import (
 
 init_db()
 init_activity_table()
+init_workflows_table()
 setup_logging()
 
 API_TOKEN = os.getenv("SATHI_API_TOKEN") or secrets.token_urlsafe(32)
@@ -440,6 +444,80 @@ def api_log_activity(body: dict[str, Any]) -> dict[str, Any]:
 @app.post("/api/activity/{entry_id}/undo")
 def api_undo_activity(entry_id: str) -> dict[str, Any]:
     return undo_activity(entry_id)
+
+
+@app.get("/api/voice/wake-support")
+def api_wake_support() -> dict[str, Any]:
+    return check_wake_word_support()
+
+
+@app.get("/api/workflows")
+def api_list_workflows() -> list[dict[str, Any]]:
+    return list_workflows()
+
+
+@app.post("/api/workflows/record")
+def api_record_workflow(body: dict[str, Any]) -> dict[str, Any]:
+    name = str(body.get("name") or "").strip()
+    steps = list(body.get("steps") or [])
+    if not name:
+        raise HTTPException(status_code=400, detail="Missing workflow name")
+    wf = save_workflow(name, steps)
+    log_activity("workflow_record", f"Saved workflow '{name}' ({len(steps)} steps)", "done", wf["id"])
+    return wf
+
+
+@app.post("/api/workflows/{wf_id}/replay")
+def api_replay_workflow(wf_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    _require_approval("workflows", "replay_workflow", {"id": wf_id}, body)
+    wf = get_workflow(wf_id)
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    dry_run = bool(body.get("dry_run", True))
+    results = []
+    for st in wf["steps"]:
+        results.append(
+            perform_gui_action(
+                str(st.get("action") or "move"),
+                x=int(st.get("x") or 0),
+                y=int(st.get("y") or 0),
+                text=str(st.get("text") or ""),
+                dry_run=dry_run,
+            )
+        )
+    log_activity("workflow_replay", f"Replayed '{wf['name']}' (dry_run={dry_run})", "done", f"{len(results)} steps")
+    return {"ok": True, "workflow": wf["name"], "steps_executed": len(results), "results": results}
+
+
+@app.delete("/api/workflows/{wf_id}")
+def api_delete_workflow(wf_id: str) -> dict[str, Any]:
+    return {"ok": delete_workflow(wf_id)}
+
+
+@app.post("/api/excel/summarize")
+def api_excel_summarize(body: dict[str, Any]) -> dict[str, Any]:
+    rel_path = str(body.get("path") or "")
+    if not rel_path:
+        raise HTTPException(status_code=400, detail="Missing path")
+    try:
+        return summarize_excel(rel_path)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/excel/pivot")
+def api_excel_pivot(body: dict[str, Any]) -> dict[str, Any]:
+    rel_path = str(body.get("path") or "")
+    index_col = str(body.get("index_col") or "")
+    values_col = str(body.get("values_col") or "")
+    out_path = str(body.get("out_path") or "excel/pivot_report.xlsx")
+    _require_approval("excel", "write_file", {"path": out_path}, body)
+    try:
+        res = create_pivot_and_chart(rel_path, index_col, values_col, out_path)
+        log_activity("excel_pivot", f"Created pivot chart '{out_path}'", "done", res["output_file"], "file", res["output_file"])
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/approvals/issue")

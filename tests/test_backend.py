@@ -92,3 +92,34 @@ def test_jarvis_direct_intent_router():
     assert r1 is not None and r1["handled"] is True
     r2 = handle_direct_jarvis_intent("yaad rakhna secret password", memory_paused=True)
     assert r2 is None
+
+
+def test_workflows_and_excel_tools():
+    from backend.workflows import save_workflow, list_workflows, delete_workflow
+    from backend.wake_word import check_wake_word_support
+    from backend.excel_tools import summarize_excel, create_pivot_and_chart
+    from backend.automation_engine import safe_workspace_path
+    import openpyxl
+
+    wf = save_workflow("open_notes", [{"action": "move", "x": 10, "y": 20}])
+    assert any(w["id"] == wf["id"] for w in list_workflows())
+    assert delete_workflow(wf["id"]) is True
+
+    wk = check_wake_word_support()
+    assert wk["wake_phrase"] == "hey sathi"
+
+    xlsx_path = safe_workspace_path("excel/sample_sales.xlsx")
+    xlsx_path.parent.mkdir(parents=True, exist_ok=True)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Category", "Amount"])
+    ws.append(["Tea", 100])
+    ws.append(["Coffee", 250])
+    wb.save(xlsx_path)
+
+    summary = summarize_excel("excel/sample_sales.xlsx")
+    assert summary["rows"] == 2
+    assert summary["numeric_totals"]["Amount"] == 350.0
+
+    piv = create_pivot_and_chart("excel/sample_sales.xlsx", "Category", "Amount", "excel/sample_pivot.xlsx")
+    assert piv["ok"] is True and piv["groups"] == 2

@@ -16,6 +16,7 @@ export function buildCompanionSystemPrompt(
   const parts: string[] = [
     `Your name is ${config.companionName || 'Sathi'}.`,
     config.systemPrompt,
+    'Confirm-First Rule: Koi bhi bada action lene se pehle, agar koi detail missing ho to user se sawaal pucho. Phir step-by-step plan batao aur confirmation ke baad hi execute karo.',
     `Mood & tone calibration (${Math.round(config.moodWarmth * 100)}% warmth): ${warmthDesc}`,
     `Current local date & time: ${new Date().toLocaleString()}.`,
   ];
@@ -64,7 +65,9 @@ export function buildCompanionSystemPrompt(
       '- Build an app (html-tailwind, python-fastapi, node-cli): [TOOL:scaffold_app name="<app-name>" template="html-tailwind"]',
       '- Create video project — pick the best engine automatically (hyperframes for HTML/CSS, remotion for React, manim for math/explainer, moneyprinter for topic shorts): [TOOL:create_video engine="hyperframes" title="<title>" topic="<topic>"]',
       '- Inspect screen / active window: [TOOL:screen_info query="now"]',
-      '- Capture screenshot: [TOOL:screen_capture query="now"]'
+      '- Capture screenshot: [TOOL:screen_capture query="now"]',
+      '- Summarize Excel/CSV file in workspace: [TOOL:excel_summarize path="<relative-path>"]',
+      '- Run PowerShell/CMD command in workspace (requires approval): [TOOL:run_shell command="<command>"]'
     );
   }
 
@@ -87,6 +90,7 @@ const HIGH_RISK_TOOLS = new Set([
   'create_video',
   'screen_capture',
   'open_url',
+  'run_shell',
 ]);
 
 export function isSensitiveMemory(fact: string): boolean {
@@ -137,7 +141,7 @@ export async function processAssistantTools(
   const emotionMatch = rawText.match(/\[EMOTION:(caring|happy|playful|excited|focused|empathy|neutral)\]/i);
   const emotion = (emotionMatch?.[1]?.toLowerCase() as EmotionState) || null;
 
-  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app|create_video|screen_info|screen_capture)\s+([^\]]+)\]/g;
+  const regex = /\[TOOL:(remember|remind|search|open_url|open_app|search_files|scaffold_app|create_video|screen_info|screen_capture|excel_summarize|run_shell)\s+([^\]]+)\]/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(rawText)) !== null) {
@@ -296,6 +300,39 @@ export async function processAssistantTools(
         });
         const data = await res.json();
         usedLabels.push(data.ok ? `Captured screen` : `Screen capture failed`);
+      } catch {
+        // ignore
+      }
+    } else if (tool === 'excel_summarize' && config.tools.pcControl) {
+      const path = attrs.match(/path="([^"]+)"/)?.[1]?.trim() || val;
+      try {
+        const res = await apiFetch('/api/excel/summarize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          usedLabels.push(`Summarized Excel: ${path}`);
+          extraOutput.push(
+            `Excel Summary (${data.rows} rows, ${data.columns.length} cols): Totals=${JSON.stringify(data.numeric_totals)}`
+          );
+        }
+      } catch {
+        // ignore
+      }
+    } else if (tool === 'run_shell' && config.tools.pcControl) {
+      const command = attrs.match(/command="([^"]+)"/)?.[1]?.trim() || val;
+      try {
+        const approval_token = await issueApprovalToken('shell', { command });
+        const res = await apiFetch('/api/automation/shell', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command, approval_token }),
+        });
+        const data = await res.json();
+        usedLabels.push(data.ok ? `Shell: ${command}` : `Shell failed`);
+        if (data.stdout) extraOutput.push(data.stdout.trim());
       } catch {
         // ignore
       }
