@@ -77,3 +77,7 @@ Sathi AI is local-first by design. Uploaded photos (`.data/avatar.*`) and voice 
 ## License
 
 MIT
+
+## Demo Video
+- [Watch Sathi AI Promo Video (MP4)](docs/demo/sathi-ai-promo.mp4)
+
