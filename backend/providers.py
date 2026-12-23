@@ -6,12 +6,14 @@ import httpx
 DEFAULT_MODELS = {
     "openai": "gpt-4o-mini",
     "gemini": "gemini-3.5-flash-lite",
+    "groq": "llama-3.3-70b-versatile",
     "ollama": "llama3.2",
 }
 
 DEFAULT_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
+    "groq": "https://api.groq.com/openai/v1",
     "ollama": "http://localhost:11434",
 }
 
@@ -37,7 +39,7 @@ def build_provider_request(
     base_url = validate_base_url(provider, raw_base)
     api_key = (config.get("apiKey") or "").strip()
 
-    if provider == "openai":
+    if provider in ("openai", "groq"):
         api_messages = []
         if system_prompt:
             api_messages.append({"role": "system", "content": system_prompt})
