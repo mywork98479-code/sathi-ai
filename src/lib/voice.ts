@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import { lipSyncEngine } from './lipSync';
 import { ProviderConfig, VoiceConfig } from '../types';
 
 let currentAudio: HTMLAudioElement | null = null;
@@ -13,6 +14,7 @@ let ttsPlaying = false;
 let queueCallbacks: { onStart?: () => void; onEnd?: () => void } = {};
 
 export function stopSpeaking(): void {
+  lipSyncEngine.stop();
   ttsQueue = [];
   ttsPlaying = false;
   if (currentTtsAbort) {
@@ -153,13 +155,18 @@ export async function speakText(
         const audio = new Audio(url);
         audio.playbackRate = config.voice.rate;
         currentAudio = audio;
-        audio.onplay = () => onStart?.();
+        audio.onplay = () => {
+          lipSyncEngine.startFromText(clean, audio);
+          onStart?.();
+        };
         audio.onended = () => {
+          lipSyncEngine.stop();
           URL.revokeObjectURL(url);
           currentAudio = null;
           onEnd?.();
         };
         audio.onerror = () => {
+          lipSyncEngine.stop();
           URL.revokeObjectURL(url);
           currentAudio = null;
           onEnd?.();
@@ -188,9 +195,18 @@ export async function speakText(
   utterance.rate = config.voice.rate;
   utterance.pitch = config.voice.pitch;
 
-  utterance.onstart = () => onStart?.();
-  utterance.onend = () => onEnd?.();
-  utterance.onerror = () => onEnd?.();
+  utterance.onstart = () => {
+    lipSyncEngine.startFromText(clean);
+    onStart?.();
+  };
+  utterance.onend = () => {
+    lipSyncEngine.stop();
+    onEnd?.();
+  };
+  utterance.onerror = () => {
+    lipSyncEngine.stop();
+    onEnd?.();
+  };
 
   window.speechSynthesis.speak(utterance);
 }
@@ -342,6 +358,55 @@ export function startListening(
       } catch {
         // ignore
       }
+    },
+  };
+}
+
+export function startWakeWordRecognition(
+  lang: string,
+  phrase: string,
+  onWake: (command?: string) => void,
+  onError: (msg: string) => void
+): SpeechRecognizerHandle | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => SpeechRecognitionInstance;
+    webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+  };
+  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+  if (!Ctor) return null;
+
+  const rec = new Ctor();
+  rec.lang = lang || 'en-IN';
+  rec.continuous = true;
+  rec.interimResults = true;
+  const target = phrase.trim().toLowerCase();
+
+  rec.onresult = (event: SpeechRecognitionEventLike) => {
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const txt = (event.results[i][0]?.transcript || '').trim();
+      const lower = txt.toLowerCase();
+      if (target && lower.includes(target)) {
+        const after = txt.slice(lower.indexOf(target) + target.length).trim();
+        try { rec.stop(); } catch { /* ignore */ }
+        onWake(after || undefined);
+        return;
+      }
+    }
+  };
+  rec.onerror = (event: { error?: string }) => {
+    if (event.error && event.error !== 'aborted' && event.error !== 'no-speech') {
+      onError(`Wake word error: ${event.error}`);
+    }
+  };
+  try {
+    rec.start();
+  } catch {
+    return null;
+  }
+  return {
+    stop: () => {
+      try { rec.stop(); } catch { /* ignore */ }
     },
   };
 }

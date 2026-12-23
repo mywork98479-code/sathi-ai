@@ -4,7 +4,7 @@ import os
 import secrets
 from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -159,6 +159,18 @@ class ToolRunRequest(BaseModel):
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {"ok": True, "service": "sathi-ai-fastapi", "version": "2.0.0"}
+
+
+@app.websocket("/ws/avatar")
+async def ws_avatar(websocket: WebSocket) -> None:
+    await websocket.accept()
+    try:
+        await websocket.send_json({"state": "idle", "emotion": "caring"})
+        while True:
+            msg = await websocket.receive_json()
+            await websocket.send_json(msg)
+    except WebSocketDisconnect:
+        pass
 
 
 @app.get("/api/diagnostics")
