@@ -394,14 +394,14 @@ export function SettingsModal({ config, onSave, onClose }: SettingsModalProps) {
                   <input
                     id="voicestudio-url"
                     type="text"
-                    value={draft.voice.voicestudioUrl || 'http://127.0.0.1:7860'}
+                    value={draft.voice.voicestudioUrl || 'http://localhost:3900'}
                     onChange={(e) =>
                       setDraft({
                         ...draft,
                         voice: { ...draft.voice, voicestudioUrl: e.target.value },
                       })
                     }
-                    placeholder="http://127.0.0.1:7860"
+                    placeholder="http://localhost:3900"
                   />
                 </div>
               )}

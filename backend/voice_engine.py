@@ -55,8 +55,8 @@ async def synthesize_openai_tts(
         return res.content
 
 
-async def check_voicestudio_health(voicestudio_url: str = "http://127.0.0.1:7860") -> dict:
-    root = (voicestudio_url or "http://127.0.0.1:7860").rstrip("/")
+async def check_voicestudio_health(voicestudio_url: str = "http://localhost:3900") -> dict:
+    root = (voicestudio_url or "http://localhost:3900").rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             res = await client.get(f"{root}/health")
@@ -67,21 +67,22 @@ async def check_voicestudio_health(voicestudio_url: str = "http://127.0.0.1:7860
 
 async def synthesize_voicestudio_tts(
     text: str,
-    voicestudio_url: str = "http://127.0.0.1:7860",
+    voicestudio_url: str = "http://localhost:3900",
     preset_id: str = "swara-sweet",
 ) -> bytes:
-    """Synthesize speech via local VoiceStudio (OmniVoice) with Edge-TTS fallback."""
-    root = (voicestudio_url or "http://127.0.0.1:7860").rstrip("/")
-    payload = {"text": text[:1500], "voice": preset_id, "language": "auto"}
+    """Synthesize MP3 speech via local VoiceStudio (/v1/audio/speech, omnivoice) with Edge-TTS fallback."""
+    root = (voicestudio_url or "http://localhost:3900").rstrip("/")
+    payload = {
+        "model": "omnivoice",
+        "input": text[:1500],
+        "voice": preset_id,
+        "response_format": "mp3",
+    }
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            for endpoint in (f"{root}/api/tts", f"{root}/synthesize", f"{root}/v1/audio/speech"):
-                try:
-                    res = await client.post(endpoint, json=payload)
-                    if res.status_code == 200 and res.content:
-                        return res.content
-                except Exception:
-                    continue
+            res = await client.post(f"{root}/v1/audio/speech", json=payload)
+            if res.status_code == 200 and res.content:
+                return res.content
     except Exception:
         pass
     return await synthesize_edge_tts(text, preset_id)
