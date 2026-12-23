@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, globalShortcut } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, session, globalShortcut, ipcMain } = require('electron');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const path = require('node:path');
@@ -66,13 +66,16 @@ function waitForServer(url, retries = 45) {
 
 function startBackend(port) {
   const rootDir = path.join(__dirname, '..');
-  const venvPython = path.join(rootDir, '.venv', 'Scripts', 'python.exe');
-  if (fs.existsSync(venvPython)) {
-    serverProc = spawn(
-      venvPython,
-      ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(port)],
-      { cwd: rootDir, env: { ...process.env, SATHI_API_TOKEN, PORT: String(port) }, stdio: 'ignore' }
-    );
+  const releaseBin = path.join(rootDir, 'target', 'release', process.platform === 'win32' ? 'sathi-ai-server.exe' : 'sathi-ai-server');
+  const debugBin = path.join(rootDir, 'target', 'debug', process.platform === 'win32' ? 'sathi-ai-server.exe' : 'sathi-ai-server');
+  const env = { ...process.env, SATHI_API_TOKEN, SATHI_PORT: String(port), PORT: String(port) };
+
+  if (fs.existsSync(releaseBin)) {
+    serverProc = spawn(releaseBin, [], { cwd: rootDir, env, stdio: 'ignore' });
+  } else if (fs.existsSync(debugBin)) {
+    serverProc = spawn(debugBin, [], { cwd: rootDir, env, stdio: 'ignore' });
+  } else {
+    serverProc = spawn('cargo', ['run', '--bin', 'sathi-ai-server'], { cwd: rootDir, env, stdio: 'ignore' });
   }
 }
 
@@ -84,16 +87,16 @@ async function createWindow() {
 
   const icon = createOrbIcon();
   const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
-  const winW = 430;
-  const winH = 680;
+  const winW = Math.min(1060, Math.max(820, screenW - 80));
+  const winH = Math.min(720, Math.max(580, screenH - 80));
 
   win = new BrowserWindow({
     width: winW,
     height: winH,
-    x: Math.max(0, screenW - winW - 24),
-    y: Math.max(0, screenH - winH - 24),
-    minWidth: 340,
-    minHeight: 500,
+    x: Math.max(0, Math.round((screenW - winW) / 2)),
+    y: Math.max(0, Math.round((screenH - winH) / 2)),
+    minWidth: 420,
+    minHeight: 540,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -185,6 +188,27 @@ if (!gotLock) {
     });
     await createWindow();
     createTray();
+
+    ipcMain.on('sathi:window-minimize', () => {
+      const target = BrowserWindow.getFocusedWindow() || win;
+      if (target && !target.isDestroyed()) target.minimize();
+    });
+    ipcMain.on('sathi:window-maximize', () => {
+      const target = BrowserWindow.getFocusedWindow() || win;
+      if (!target || target.isDestroyed()) return;
+      if (target.isMaximized()) target.unmaximize();
+      else target.maximize();
+    });
+    ipcMain.on('sathi:window-close', () => {
+      app.isQuiting = true;
+      if (serverProc && !serverProc.killed) {
+        try { serverProc.kill(); } catch {}
+      }
+      if (win && !win.isDestroyed()) {
+        win.destroy();
+      }
+      app.quit();
+    });
     globalShortcut.register('CommandOrControl+Shift+Space', () => {
       if (!win) return;
       if (win.isVisible()) win.hide();
